@@ -54,3 +54,10 @@ which adds the token from `trigger_config.php`. The loggers are still read by th
 2. Copy `trigger_config.example.php` to `trigger_config.php` there and paste the token into it
    (https://github.com/settings/personal-access-tokens/new - only `station-hourly`, Actions: Read and write).
    Never commit `trigger_config.php` (it is in .gitignore).
+
+## Wget (ACIS) data - acis_fetch.php
+Put `acis_fetch.php` and `acis_config.php` (ACIS login, **not on GitHub**) next to stationvalidation.html.
+The page's **Fetch Wget** button downloads one day per call and the files are kept on the server in `wget_data/`
+(62 days). Finished days (saved 3 h after the day ended) are never downloaded again; today is re-downloaded after 5 min.
+Opening the page loads the kept files (`acis_fetch.php?saved=1&days=N`) without calling ACIS.
+Test: `acis_fetch.php?test=1&days=3`.

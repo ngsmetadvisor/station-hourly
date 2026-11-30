@@ -1,3 +1,6 @@
 trigger_config.php
 station_hourly_cache.csv
 missing_log.json
+acis_config.php
+acis_cache/
+wget_data/

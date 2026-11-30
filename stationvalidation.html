@@ -100,6 +100,7 @@
   .clock.warn { background: #fde68a; } .clock.warn small { color: #7a5b00; }
   .clock.go { background: var(--ok); color: #fff; } .clock.go small { color: #dcfce7; }
   .clock.alert { background: var(--no); color: #fff; } .clock.alert small { color: #ffe1de; }
+  .btn.wgetbtn { font-weight: 700; min-width: 160px; background: #e8f1fb; border-color: #8fb3dc; }
   .btn.bganbtn { font-weight: 700; min-width: 210px; }
   .btn.bganbtn:not(:disabled) { background: var(--part); border-color: var(--part); color: #1d2330; }
   .btn.bganbtn.alert:not(:disabled) { background: var(--no); border-color: var(--no); color: #fff; }
@@ -148,6 +149,12 @@
           <button class="btn" id="retryBtn" disabled title="Call again only the loggers that failed in the last fetch (BGAN stations excluded - use Fetch BGAN for those)">Retry failed</button>
           <button class="btn bganbtn" id="bganBtn" disabled title="Fetch only the BGAN stations. Only allowed at :05, :20, :35 and :50 past the hour (2 minutes each)">Fetch BGAN</button>
         </div>
+        <div class="controls" style="margin-top:8px">
+          <label class="f">Wget: number of days (1 = today only)
+            <input type="number" id="wgetDays" value="3" min="1" max="62">
+          </label>
+          <button class="btn wgetbtn" id="wgetBtn" title="Download the ACIS hourly FIRES files (same as the .bat) through acis_fetch.php on orangecore.net. The files are kept on the server: finished days are never downloaded again, today is downloaded again after 5 minutes. Opening the page loads the kept files without calling ACIS">Fetch Wget</button>
+        </div>
       </div>
       <div class="grp">
         <div class="gl">2. Load / check again (no fetch)</div>
@@ -179,6 +186,7 @@
     </div>
   </details>
   <div class="pills" id="srcPills"></div>
+  <div class="hint" id="wgetHint"></div>
   <div class="hint" id="failHint"></div>
   <div class="hint" id="bganHint"></div>
   <div class="hint" id="rangeHint"></div>
@@ -817,15 +825,18 @@ function drawSources() {
   const S = R.status?.stations || {};
   const called = Object.values(S).filter(s => !s.skipped).length, answered = Object.values(S).filter(s => s.ok).length;
   const gh = R.srcStats.filter(s => s.kind === "github"), dr = R.srcStats.filter(s => s.kind !== "github");
+  const wg = R.srcStats.filter(s => s.kind === "wget"), fl = R.srcStats.filter(s => s.kind !== "github" && s.kind !== "wget");
+  const cnt = a => { const x = new Set(); a.forEach(s => s.withData.forEach(y => x.add(y))); return x.size; };
   const ghStns = new Set(), drStns = new Set();
   gh.forEach(s => s.withData.forEach(x => ghStns.add(x))); dr.forEach(s => s.withData.forEach(x => drStns.add(x)));
   let parts = [];
   if (gh.length) parts.push(`GitHub ${ghStns.size} stations (last fetch ${esc(R.status?.fetched_at || "-")} UTC, ${answered} of ${called} loggers answered)`);
-  if (dr.length) parts.push(`dropped files ${drStns.size} stations`);
+  if (wg.length) parts.push(`Wget (ACIS, kept on the server) ${cnt(wg)} stations`);
+  if (fl.length) parts.push(`dropped files ${cnt(fl)} stations`);
   const both = gh.length && dr.length ? ` - ${[...ghStns].filter(x => drStns.has(x)).length} stations in both` : "";
   $("srcLine").innerHTML = `<b>${D.has.size} stations with data in total</b> - ${parts.join(" + ")}${both}` +
     `<table class="dt" style="margin-top:6px;width:auto"><tr><th class="l">Source</th><th class="l">File</th><th>Stations with data</th><th>Stations</th><th>Rows</th><th class="l">Covers</th></tr>` +
-    R.srcStats.map(s => `<tr><td class="l">${s.kind === "github" ? "GitHub" : "Dropped"}</td><td class="l">${esc(s.name)}</td><td>${s.withData.size}</td><td>${s.stns.size}</td><td>${s.rows.toLocaleString()}</td><td class="l">${rng(s)}</td></tr>`).join("") + `</table>`;
+    R.srcStats.map(s => `<tr><td class="l">${s.kind === "github" ? "GitHub" : s.kind === "wget" ? "Wget (server)" : "Dropped"}</td><td class="l">${esc(s.name)}</td><td>${s.withData.size}</td><td>${s.stns.size}</td><td>${s.rows.toLocaleString()}</td><td class="l">${rng(s)}</td></tr>`).join("") + `</table>`;
 }
 
 function drawCards() {
@@ -1054,6 +1065,7 @@ function showDropInfo() {
 $("clearAllBtn").addEventListener("click", () => {
   if (busy) return;
   dropped = []; showDropInfo();
+  wgetSrv = null; wgetInfo = []; showWgetHint();
   R = null; grid = null; selStn = null; selH = -1; lastSource = "github";
   $("out").classList.add("hidden"); $("detailPanel").classList.add("hidden");
   $("wfPanel").classList.add("hidden"); $("wfLog").innerHTML = ""; $("wfSteps").innerHTML = "";
@@ -1070,7 +1082,7 @@ $("combineGh").checked = store.get("stationHourlyCombineGh", "1") === "1";
 $("combineGh").addEventListener("change", () => { store.set("stationHourlyCombineGh", $("combineGh").checked ? "1" : "0"); if (dropped.length) processDropped(); });
 async function processDropped() {
   const ex = new Set($("exclude").value.split(/[\s,;]+/).map(s => s.trim().toUpperCase()).filter(Boolean));
-  let texts = dropped.map(f => ({ name: f.name, text: f.text, kind: "dropped" })), status = { stations: {} };
+  let texts = wgetTexts().concat(dropped.map(f => ({ name: f.name, text: f.text, kind: "dropped" }))), status = { stations: {} };
   if ($("combineGh").checked) {
     try {
       const g = await loadGitHub();
@@ -1105,7 +1117,8 @@ async function loadGitHub() {
   return { texts, status };
 }
 async function loadAndProcess() {
-  const { texts, status } = await loadGitHub();
+  const g = await loadGitHub(), status = g.status;
+  const texts = wgetTexts().concat(g.texts);              // Wget first, logger data last (logger value kept where both have the hour)
   const ex = new Set($("exclude").value.split(/[\s,;]+/).map(s => s.trim().toUpperCase()).filter(Boolean));
   R = process(texts, status, ex);
   $("out").classList.remove("hidden");
@@ -1169,7 +1182,87 @@ $("ghBtn").addEventListener("click", () => go(false, true));
 $("retryBtn").addEventListener("click", () => { const f = failedIds(); if (f.length) go(true, false, false, f); });
 $("bganBtn").addEventListener("click", () => { if (inBganWindow()) go(true, false, true); });
 // open the page with the last saved station IP data already loaded
-setTimeout(() => go(false, true), 300);
+setTimeout(async () => { await loadWgetSaved(); go(false, true); }, 300);
+
+/* ---------- Wget = ACIS hourly FIRES files, downloaded and KEPT on the server by acis_fetch.php ---------- */
+const WGET_PHP = "acis_fetch.php";
+let wgetSrv = null;        // { name, text, kind } - all kept days in one block, header once
+let wgetInfo = [];         // per day: { date, ok, from, saved_at, final, rows, stations, error }
+let wgetBusy = false;
+$("wgetDays").value = store.get("stationHourlyWgetDays", "3");
+$("wgetDays").addEventListener("change", () => store.set("stationHourlyWgetDays", String(wgetDaysVal())));
+function wgetDaysVal() { const n = parseInt($("wgetDays").value, 10); return isNaN(n) || n < 1 ? 1 : Math.min(62, n); }
+function wgetTexts() { return wgetSrv ? [wgetSrv] : []; }
+function wgetBuild(days) {
+  wgetInfo = days.map(d => ({ ...d, text: undefined }));
+  let head = false; const out = [];
+  for (const d of days) {
+    if (!d.ok || !d.text) continue;
+    d.text.split(/\r?\n/).forEach((l, i) => { if (!l.trim()) return; if (i === 0) { if (head) return; head = true; } out.push(l); });
+  }
+  // the name starts with wget_data so the rows count as source "wget" (pill, missing/broken check)
+  wgetSrv = out.length > 1 ? { name: "wget_data_server.csv", text: out.join("\n"), kind: "wget" } : null;
+  showWgetHint();
+}
+function showWgetHint(progress) {
+  if (progress) { $("wgetHint").innerHTML = progress; return; }
+  if (!wgetInfo.length) { $("wgetHint").innerHTML = wgetSrv === null && wgetInfo.length === 0 ? `<span class="c-mute">Wget (ACIS): nothing loaded yet - press Fetch Wget.</span>` : ""; return; }
+  const st = new Set();
+  if (wgetSrv) wgetSrv.text.split("\n").forEach((l, i) => { if (i) st.add(l.split(",")[0].trim().toUpperCase()); });
+  const parts = wgetInfo.map(d => {
+    const md = d.date.slice(5);
+    if (!d.ok) return `<span class="c-red" title="${esc(d.error || "")}">${md} none</span>`;
+    const when = d.final ? "final" : "saved " + esc((d.saved_at || "").slice(11));
+    return `<span title="${d.rows} rows, ${d.stations} stations${d.error ? " - " + esc(d.error) : ""}"><span class="c-grn">${md}</span> ${when}${d.error ? ' <span class="c-red">!</span>' : ""}</span>`;
+  });
+  $("wgetHint").innerHTML = `<b>Wget (ACIS, kept on the server):</b> ${parts.join(" &middot; ")} &nbsp;-&nbsp; ${st.size} stations` +
+    ` <span class="c-mute">(hover a day for details; "final" = complete day, never downloaded again)</span>`;
+}
+async function wgetJson(url) {
+  const r = await fetch(url, { cache: "no-store" });
+  const t = await r.text();
+  try { return JSON.parse(t); } catch (e) { throw new Error(`HTTP ${r.status}: ${t.slice(0, 120)}`); }
+}
+function wgetDates() {
+  const n = wgetDaysVal(), t = todayNaive(), a = [];
+  for (let i = n - 1; i >= 0; i--) a.push(ymd(t - i * 24 * H));
+  return a;
+}
+// page open: load what is kept on the server - never calls ACIS
+async function loadWgetSaved() {
+  try {
+    const j = await wgetJson(`${WGET_PHP}?saved=1&days=${wgetDaysVal()}`);
+    wgetBuild(j.days || []);
+  } catch (e) { $("wgetHint").innerHTML = `<span class="c-red">Wget: could not read the kept files (${esc(e.message)})</span>`; }
+}
+// Fetch Wget: one day per call (each can take ~30 s at ACIS), oldest first, with progress
+async function fetchWget() {
+  if (wgetBusy || busy) return;
+  wgetBusy = true; $("wgetBtn").disabled = true;
+  const dates = wgetDates(), got = [], t0 = Date.now();
+  let timer;
+  try {
+    for (let i = 0; i < dates.length; i++) {
+      const d = dates[i];
+      const show = () => showWgetHint(`<b>Fetch Wget:</b> ${i + 1}/${dates.length} ${d} ... ${Math.round((Date.now() - t0) / 1000)} s` +
+        (got.length ? ` &nbsp; <span class="c-mute">done: ${got.map(x => x.date.slice(5) + (x.ok ? (x.from === "server" ? " kept" : " new") : " failed")).join(", ")}</span>` : ""));
+      show(); clearInterval(timer); timer = setInterval(show, 1000);
+      try {
+        const j = await wgetJson(`${WGET_PHP}?date=${d}&json=1`);
+        got.push(...(j.days || []));
+        if ((j.days || []).some(x => x.code === 401)) { got.push(...dates.slice(i + 1).map(x => ({ date: x, ok: false, error: "skipped - wrong ACIS login" }))); break; }
+      } catch (e) { got.push({ date: d, ok: false, error: e.message }); }
+    }
+  } finally { clearInterval(timer); }
+  wgetBuild(got);
+  const fails = got.filter(x => !x.ok);
+  if (fails.some(x => x.code === 401)) $("wgetHint").innerHTML += ` <span class="c-red">Wrong ACIS username or password - check acis_config.php on the server.</span>`;
+  try {
+    if (lastSource !== "github" && dropped.length) await processDropped(); else await loadAndProcess();
+  } catch (e) { $("wgetHint").innerHTML += ` <span class="c-red">(could not re-check: ${esc(e.message)})</span>`; }
+  wgetBusy = false; $("wgetBtn").disabled = false;
+}
+$("wgetBtn").addEventListener("click", fetchWget);
 let rt; window.addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => { if (R) drawTimeline(); }, 200); });
 
 
@@ -1177,14 +1270,14 @@ let rt; window.addEventListener("resize", () => { clearTimeout(rt); rt = setTime
 // Which source a row came from:
 //   ip       - Campbell Sci loggers read by IP (GitHub workflow), not BGAN
 //   bgan     - BGAN stations (in the BGAN list) - normally from Element 360, not available yet
-//   wget     - dropped wget_data_*.csv (from the .bat)
+//   wget     - Fetch Wget (acis_fetch.php, kept on the server) or dropped wget_data_*.csv (from the .bat)
 //   fts      - dropped fts*.csv (autocaller)
 //   campbell - any other dropped CSV (Campbell Sci stations from elsewhere)
 //   fires    - FIRES export dropped in the missing-stations box
 const SOURCES = [
   { key: "ip",       label: "IP (Campbell Sci)", tip: "Campbell Sci loggers read by IP through the GitHub workflow" },
   { key: "bgan",     label: "BGAN",              tip: "BGAN stations - from Element 360 (not available yet, to investigate) or the Fetch BGAN button" },
-  { key: "wget",     label: "Wget",              tip: "wget_data_<date>_<time>_<length>.csv from the .bat, dropped on this page" },
+  { key: "wget",     label: "Wget",              tip: "ACIS hourly FIRES data - Fetch Wget (kept on the server) or wget_data_<date>_<time>_<length>.csv from the .bat, dropped on this page" },
   { key: "fts",      label: "FTS",               tip: "fts*.csv from the autocaller, dropped on this page" },
   { key: "campbell", label: "Campbell (other)",  tip: "other Campbell Sci CSV files dropped on this page" },
   { key: "fires",    label: "FIRES",             tip: "FIRES export dropped in the missing-stations box (counts for the whole day)" },
