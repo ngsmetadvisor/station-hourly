@@ -130,7 +130,7 @@
     <div id="clock" class="clock" title="GMT-6 (fire weather DST) - the timeline, the hour labels and all times on this page use this clock"></div>
     <button class="btn primary" id="goBtn">GO: Fetch from stations + process</button>
     <button class="btn" id="retryBtn" disabled title="Call again only the loggers that failed in the last fetch (BGAN stations excluded - use Fetch BGAN for those)">Retry failed</button>
-    <button class="btn" id="ghBtn" title="Don't call the stations - load the data the workflow already saved on GitHub and check it">Load saved data from GitHub</button>
+    <button class="btn" id="ghBtn" title="Don't call the stations again - load the station IP data from the last fetch (saved on GitHub) and check it. Done automatically when the page opens">Load saved data from IP</button>
     <button class="btn" id="procBtn" title="Run the checks again on the data you last used (GitHub or dropped files), e.g. after changing the days or stations to remove">Re-process (no new fetch)</button>
     <button class="btn export" id="exportBtn" disabled>Export master.csv</button>
     <button class="btn danger" id="clearAllBtn" title="Clear everything loaded on this page: fetched/GitHub data, dropped files, timeline and report (nothing on GitHub is deleted)">Clear all data</button>
@@ -1132,6 +1132,8 @@ $("procBtn").addEventListener("click", () => go(false));
 $("ghBtn").addEventListener("click", () => go(false, true));
 $("retryBtn").addEventListener("click", () => { const f = failedIds(); if (f.length) go(true, false, false, f); });
 $("bganBtn").addEventListener("click", () => { if (inBganWindow()) go(true, false, true); });
+// open the page with the last saved station IP data already loaded
+setTimeout(() => go(false, true), 300);
 let rt; window.addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => { if (R) drawTimeline(); }, 200); });
 
 
