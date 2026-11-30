@@ -8,6 +8,8 @@ Run by .github/workflows/station_hourly.yml. Standard library only.
   BGAN          env var, BGAN (satellite) station IDs, separated by spaces or commas
   INCLUDE_BGAN  env var, "true" to call the BGAN stations too (default: they are skipped)
   BGAN_WINDOW   env var, "true" (default) = only call BGAN stations at :05, :20, :35, :50 past the hour
+  ONLY_BGAN     env var, "true" = call only the BGAN stations (the page's Fetch BGAN button); other
+                stations keep their entries from the previous status.json
 """
 import csv
 import io
@@ -29,6 +31,7 @@ DEFAULT_BGAN = "AWA BHA C1 F1 F3 GFA HRA L3 LGA MPA PDA POA R2 S2 SEA WAA"
 BGAN = {x.strip().upper() for x in re.split(r"[\s,;]+", os.environ.get("BGAN") or DEFAULT_BGAN) if x.strip()}
 INCLUDE_BGAN = (os.environ.get("INCLUDE_BGAN", "") or "").lower() in ("1", "true", "yes")
 BGAN_WINDOW = (os.environ.get("BGAN_WINDOW", "true") or "true").lower() in ("1", "true", "yes")
+ONLY_BGAN = (os.environ.get("ONLY_BGAN", "") or "").lower() in ("1", "true", "yes")
 BGAN_MINUTES = (5, 20, 35, 50)   # BGAN stations may only be called in these minutes...
 BGAN_WINDOW_LEN = 2              # ...and this many minutes after (05-06, 20-21, 35-36, 50-51)
 
@@ -259,6 +262,8 @@ def write_day(d, rows):
 
 def main():
     stations = load_stations()
+    if ONLY_BGAN:
+        stations = [s for s in stations if s["id"] in BGAN]
     print("Reading %d records from %d loggers (BGAN stations %s)..." % (RECORDS, len(stations), "included" if INCLUDE_BGAN else "skipped"))
     with ThreadPoolExecutor(max_workers=WORKERS) as ex:
         results = list(ex.map(fetch, stations))
@@ -277,6 +282,7 @@ def main():
     # drop old files, list what is kept
     cutoff = datetime.now(timezone.utc).date() - timedelta(days=KEEP_DAYS)
     days = []
+    os.makedirs(DATA_DIR, exist_ok=True)
     for name in sorted(os.listdir(DATA_DIR)):
         m = re.match(r"^(\d{4}-\d{2}-\d{2})\.csv$", name)
         if not m:
@@ -286,14 +292,30 @@ def main():
         else:
             days.append(m.group(1))
 
+    old = {}
+    if os.path.exists(os.path.join(DATA_DIR, "status.json")):
+        try:
+            with open(os.path.join(DATA_DIR, "status.json"), encoding="utf-8") as f:
+                old = json.load(f)
+        except Exception:
+            old = {}
+    old_st = old.get("stations", {})
+    merged = dict(old_st) if ONLY_BGAN else {}
+    for rec, _ in results:
+        prev = old_st.get(rec["id"])
+        if rec.get("skipped") and prev and prev.get("ok"):
+            merged[rec["id"]] = prev          # BGAN station skipped this time: keep its last successful fetch
+        else:
+            merged[rec["id"]] = rec
     status = {
-        "fetched_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "fetched_at": old.get("fetched_at", "") if ONLY_BGAN and old.get("fetched_at") else datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "bgan_fetched_at": datetime.now(timezone.utc).isoformat(timespec="seconds") if ONLY_BGAN else old.get("bgan_fetched_at", ""),
         "records": RECORDS,
         "bgan": sorted(BGAN),
         "includeBgan": INCLUDE_BGAN,
         "fieldMap": {c: names for c, _, names in FIELD_MAP},
         "days": days,
-        "stations": {rec["id"]: rec for rec, _ in results},
+        "stations": merged,
     }
     with open(os.path.join(DATA_DIR, "status.json"), "w", encoding="utf-8") as f:
         json.dump(status, f, indent=1)
