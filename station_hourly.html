@@ -78,6 +78,7 @@
   table.dt tr.sel td { background: #fff7d6; }
   td.m-interp { background: #dbeafe; } td.m-calm { background: #e5e7eb; } td.m-round { background: #fde7c7; } td.m-fill { background: #d9f5e3; }
   td.m-miss { background: #fde2e0; }
+  td.m-ext { background: var(--no); color: #fff; font-weight: 700; }
   tr.newrow td { font-style: italic; }
   /* report */
   details.rep { border-top: 1px solid var(--line); padding: 6px 0; }
@@ -188,6 +189,7 @@
       <span><span class="swc" style="background:#fde7c7"></span>rounding fix</span>
       <span><span class="swc" style="background:#d9f5e3"></span>06:00 max/min filled</span>
       <span><span class="swc" style="background:#fde2e0"></span>still missing</span>
+      <span><span class="swc" style="background:var(--no)"></span>extreme value (T outside -50..50, RH outside 6..100, wind &gt; 100)</span>
       <span><i>italic row</i> = hour added by interpolation</span>
     </div>
     <div class="dwrap"><table class="dt" id="detailTbl"></table></div>
@@ -219,7 +221,7 @@ const DAY_START_HOUR = 7;     // window 07:00 day 1 -> 06:00 day 2
 const MAX_GAP = 3;            // interpolate gaps up to this many hours
 const BIG_FIX = 1.0;
 const PCP_AMBER = 10, PCP_RED = 20;
-const T_LOW = -50, T_HIGH = 50, RH_LOW = 0, RH_HIGH = 100, WS_AMBER = 100, WS_RED = 150;
+const T_LOW = -50, T_HIGH = 50, RH_LOW = 6, RH_HIGH = 100, WS_AMBER = 100, WS_RED = 150;   // RH must be 6-100
 const MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
 const MON_IX = { jan:0, feb:1, mar:2, apr:3, may:4, jun:5, jul:6, aug:7, sep:8, oct:9, nov:10, dec:11 };
 const INT_COLS = [COL.T, COL.RH, COL.WD, COL.WS];
@@ -501,6 +503,9 @@ function process(texts, status, excludeSet) {
     }
     // extreme values
     const tv = num(c[COL.T]), rv = num(c[COL.RH]), sv = num(c[COL.WS]);
+    if (tv !== null && (tv < T_LOW || tv > T_HIGH)) r.mark[COL.T] = "ext";
+    if (rv !== null && (rv < RH_LOW || rv > RH_HIGH)) r.mark[COL.RH] = "ext";
+    if (sv !== null && sv > WS_AMBER) r.mark[COL.WS] = "ext";
     if (tv !== null && (tv < T_LOW || tv > T_HIGH)) extList.push({ k: key(r), red: true, msg: `${r.stn.padEnd(5)} ${when(r)}  temperature (F) ${c[COL.T]}   outside ${T_LOW} to ${T_HIGH}` });
     if (rv !== null && (rv < RH_LOW || rv > RH_HIGH)) extList.push({ k: key(r), red: true, msg: `${r.stn.padEnd(5)} ${when(r)}  RH (G) ${c[COL.RH]}   outside ${RH_LOW} to ${RH_HIGH}` });
     if (sv !== null && sv > WS_AMBER) extList.push({ k: key(r), red: sv > WS_RED, msg: `${r.stn.padEnd(5)} ${when(r)}  wind speed (I) ${c[COL.WS]}` });
