@@ -62,6 +62,7 @@
   .av-sk { fill: #9aa3b2; fill-opacity: .35; }
   .av-nf { fill: #eef0f3; stroke: #c9ced6; stroke-width: .6; stroke-dasharray: 2 1.5; }
   .av-ip { fill: #fff; stroke: #9aa3b2; stroke-width: .6; }
+  .av-bz { fill: var(--no); }
   .av-sel { fill: none; stroke: var(--ink); stroke-width: 1.5; }
   .ch-text { fill: var(--ink); font-size: 10px; }
   .ch-major { stroke: #9aa3b2; stroke-width: 1; }
@@ -176,6 +177,7 @@
       <span><span class="swc" style="background:rgba(154,163,178,.45)"></span>BGAN - not called</span>
       <span><span class="swc" style="background:#eef0f3;outline:1px dashed #9aa3b2"></span>Not fetched yet (after the last fetch) - press GO</span>
       <span><span class="swc" style="background:#fff;outline:1px solid #9aa3b2"></span>Hour in progress (not recorded yet)</span>
+      <span><span class="swc" style="background:var(--no)"></span>Zero record (T, RH, wind all 0) - broken station, row removed</span>
       <span>* = BGAN station</span>
       <span>One row per station, one column per hour. Hover for details, click to show that station's hours below. The bars show how many stations have data.</span>
     </div>
@@ -413,6 +415,19 @@ function process(texts, status, excludeSet) {
   const uniq = rows.filter((r, i) => !r.ok || seen.get(r.stn + "|" + r.t) === i);
   rows.length = 0; rows.push(...uniq);
 
+  /* ---- zero records: T = 0, RH = 0 and wind speed = 0 together = broken station -> row removed ---- */
+  const zeroList = [], zeroHours = new Set();
+  for (let i = rows.length - 1; i >= 0; i--) {
+    const c = rows[i].c;
+    if (num(c[COL.T]) === 0 && num(c[COL.RH]) === 0 && num(c[COL.WS]) === 0) {
+      const r = rows[i];
+      zeroList.push({ k: r.stn + "|" + (r.ok ? r.t : 9e15), stn: r.stn,
+        msg: `${r.stn.padEnd(5)} ${r.ok ? fmtT(r.t) : c[3] + "-" + c[1] + "-" + c[2] + " " + c[4]}  T ${c[COL.T]}  RH ${c[COL.RH]}  wind ${c[COL.WS]}   -> row removed` });
+      if (r.ok) zeroHours.add(r.stn + "|" + r.t);
+      rows.splice(i, 1);
+    }
+  }
+
   /* ---- interpolation ---- */
   let tMin = Infinity, tMax = -Infinity;
   for (const r of rows) if (r.ok) { if (r.t < tMin) tMin = r.t; if (r.t > tMax) tMax = r.t; }
@@ -458,6 +473,7 @@ function process(texts, status, excludeSet) {
           if (col === COL.WD) { const dd = ((vR - vL + 540) % 360) - 180; v = (vL + fr * dd) % 360; if (v < 0) v += 360; }
           else v = vL + fr * (vR - vL);
           let idx = m.get(k);
+          if (idx === undefined && zeroHours.has(stn + "|" + (tMin + k * H))) continue;   // removed zero record: leave the hour out
           if (idx === undefined) {          // whole hour missing: add a row
             const t = tMin + k * H, dt = new Date(t), c = new Array(Math.max(tpl.c.length, COL.RHMIN + 1)).fill("");
             c[0] = tpl.c[0]; c[1] = MONTHS[dt.getUTCMonth()]; c[2] = String(dt.getUTCDate()); c[3] = String(dt.getUTCFullYear());
@@ -548,7 +564,7 @@ function process(texts, status, excludeSet) {
   rows.sort((a, b) => a.stn < b.stn ? -1 : a.stn > b.stn ? 1 : (a.ok ? a.t : 9e15) - (b.ok ? b.t : 9e15));
 
   return { rows, tMin, tMax, nH, byStn, interpEv, edgeEv, brokenEv, added, interpCells, calmList, fixes, tFix, rhFix,
-           pcpList, hList, extList, fillList, sixRows, tCells, rhCells, partial, unfinished, bad, exCount, excludeSet, status, srcStats };
+           pcpList, hList, extList, fillList, sixRows, tCells, rhCells, partial, unfinished, bad, exCount, excludeSet, status, srcStats, zeroList, zeroHours };
 }
 
 /* ======================= RENDER ======================= */
@@ -592,7 +608,8 @@ function drawTimeline() {
     const skipped = !!R.status?.stations?.[id]?.skipped;
     for (let i = 0; i < nT; i++) {
       let st = cellState(m.get(i));
-      if (st === "no" && inProgress(i)) st = "ip";
+      if (st === "no" && R.zeroHours.has(id + "|" + (R.tMin + i * H))) st = "bz";
+      else if (st === "no" && inProgress(i)) st = "ip";
       else if (st === "no" && notFetched(i)) st = "nf";
       else if (st === "no" && skipped) st = "sk";
       if (st === "ok" || st === "in") counts[i]++;
@@ -635,12 +652,12 @@ function drawTimeline() {
     tip.innerHTML = html; tip.classList.remove("hidden"); if (left > box.clientWidth - 250) left -= 264;
     tip.style.left = Math.max(0, left) + "px"; tip.style.top = (e.clientY - b.top + 14) + "px"; };
   const hide = () => tip.classList.add("hidden");
-  const label = { ok: "All values received", in: "Missing values interpolated", pa: "Some values missing", no: "No values", sk: "BGAN - not called", nf: "Not fetched yet - press GO", ip: "Hour in progress - not recorded yet" };
+  const label = { ok: "All values received", in: "Missing values interpolated", pa: "Some values missing", no: "No values", sk: "BGAN - not called", nf: "Not fetched yet - press GO", ip: "Hour in progress - not recorded yet", bz: "Zero record (T, RH, wind all 0) - broken station, row removed" };
   gsvg.addEventListener("mousemove", e => {
     const p = pos(e, gsvg), c = colOf(p.x), row = Math.floor(p.y / RHt);
     if (c < 0 || row < 0 || row >= list.length) return hide();
     const id = list[row], r = (at.get(id) || new Map()).get(c);
-    let st = cellState(r); if (st === "no" && inProgress(c)) st = "ip"; else if (st === "no" && notFetched(c)) st = "nf"; else if (st === "no" && R.status?.stations?.[id]?.skipped) st = "sk";
+    let st = cellState(r); if (st === "no" && R.zeroHours.has(id + "|" + (R.tMin + c * H))) st = "bz"; else if (st === "no" && inProgress(c)) st = "ip"; else if (st === "no" && notFetched(c)) st = "nf"; else if (st === "no" && R.status?.stations?.[id]?.skipped) st = "sk";
     const name = R.status?.stations?.[id]?.name || "";
     let vals = "";
     if (r) vals = `<br>T ${r.c[COL.T] || "-"} &nbsp;RH ${r.c[COL.RH] || "-"} &nbsp;Dir ${r.c[COL.WD] || "-"} &nbsp;Spd ${r.c[COL.WS] || "-"}`;
@@ -722,6 +739,7 @@ function drawCards() {
     (D.extra.length ? card("am", D.extra.length, `with data but not in ${D.ref}`) : "") +
     card("in", R.interpCells, `cells interpolated (${R.added} hours added)`) +
     card(brokenStns ? "no" : "ok", brokenStns, `suspected broken (> ${MAX_GAP} h missing)`) +
+    (R.zeroList.length ? card("no", R.zeroList.length, `zero records removed (${new Set(R.zeroList.map(x => x.stn)).size} stations)`) : "") +
     card(R.fixes.length ? "am" : "ok", R.fixes.length, "rounding fixes") +
     card(R.extList.length + R.pcpList.length ? "no" : "ok", R.extList.length + R.pcpList.length, "extreme / heavy precip flags") +
     card("", R.rows.length.toLocaleString(), "rows in master.csv");
@@ -793,6 +811,10 @@ function drawReport() {
     "Straight line between the hours either side (wind direction the short way round the compass).");
   h += sec(`MISSING, NOT INTERPOLATED (${MAX_GAP} h or less, at the start/end of the data): ${eg.length} gaps`, "", eg.map(x => esc(gapLine(x))), false,
     "No value on one side to interpolate from - often just the latest hour not reported yet.");
+  const zStns = [...new Set(R.zeroList.map(x => x.stn))].sort();
+  h += sec(`ZERO RECORDS - BROKEN STATION (T = 0, RH = 0, wind = 0): ${R.zeroList.length} rows removed, ${zStns.length} station(s)${zStns.length ? ": " + zStns.join(", ") : ""}`,
+    R.zeroList.length ? "c-red" : "", R.zeroList.slice().sort(byK).map(x => span("c-red", x.msg)), R.zeroList.length > 0,
+    "These rows are taken out of master.csv and are not filled by interpolation.");
   h += sec(`SUSPECTED BROKEN STATIONS (more than ${MAX_GAP} h missing): ${bStns.length} station(s)`, bStns.length ? "c-red" : "", bg.map(x => span("c-red", gapLine(x))), bStns.length > 0);
   h += sec(`HEAVY PRECIP (K): ${R.pcpList.length} rows (amber >= ${PCP_AMBER} mm, red >= ${PCP_RED} mm)`, R.pcpList.length ? "c-amb" : "", R.pcpList.sort(byK).map(x => span(x.red ? "c-red" : "c-amb", x.msg + (x.red ? "   RED" : "   AMBER"))), R.pcpList.length > 0);
   h += sec(`EXTREME VALUES: ${R.extList.length} rows`, R.extList.length ? "c-red" : "", R.extList.sort(byK).map(x => span(x.red ? "c-red" : "c-amb", x.msg + (x.red ? "   RED" : "   AMBER"))), R.extList.length > 0,
