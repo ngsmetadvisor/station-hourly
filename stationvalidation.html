@@ -915,6 +915,33 @@ function drawReport() {
       "A station counts as having data if at least one hour has a value in F, G, H or I (before interpolation).");
     if (D.extra.length) h += sec(`WITH DATA BUT NOT IN ${D.ref.toUpperCase()}: ${D.extra.length}`, "c-amb", [D.extra.join("  ")], false);
   }
+  // which stations came from which fetch / source (rows with real values, before interpolation)
+  {
+    const bySrc = {}, files = {}, stnSrc = new Map();
+    for (const r of R.rows) {
+      if (!r.ok || !r.orig || !r.orig.some(Boolean)) continue;
+      const k = srcKind(r), id = r.stn.toUpperCase();
+      (bySrc[k] || (bySrc[k] = new Set())).add(id);
+      if (r.grp && r.grp.startsWith("drop:")) (files[k] || (files[k] = new Set())).add(r.grp.slice(5) === "wget_data_server.csv" ? "Fetch Wget (server)" : r.grp.slice(5));
+      let x = stnSrc.get(id); if (!x) { x = new Set(); stnSrc.set(id, x); } x.add(k);
+    }
+    const wrap = ids => { const out = []; for (let i = 0; i < ids.length; i += 14) out.push("    " + ids.slice(i, i + 14).map(x => x.padEnd(6)).join("")); return out; };
+    const lines = [];
+    for (const src of SOURCES.filter(x => x.key !== "fires")) {
+      const ids = [...(bySrc[src.key] || [])].sort();
+      lines.push(span(ids.length ? "c-grn" : "c-mute", `${src.label.padEnd(20)} ${String(ids.length).padStart(3)} stations` +
+        (files[src.key] ? `   from: ${[...files[src.key]].join(", ")}` : src.key === "ip" || src.key === "bgan" ? (ids.length ? "   from: GitHub workflow (logger IP)" : "") : "")));
+      if (ids.length) lines.push(...wrap(ids).map(l => esc(l)));
+    }
+    const multi = [...stnSrc].filter(([, v]) => v.size > 1).sort((a, b) => a[0] < b[0] ? -1 : 1);
+    if (multi.length) {
+      lines.push("", span("c-amb", `In more than one source: ${multi.length} stations (where both have the same hour, the logger value is kept)`));
+      lines.push(...multi.map(([id, v]) => esc(`    ${id.padEnd(6)} ${[...v].map(k => SOURCES.find(x => x.key === k)?.label || k).join(" + ")}`)));
+    }
+    if (D.listed && D.missing.length) lines.push("", span("c-red", `In no source: ${D.missing.length} stations`), ...wrap(D.missing).map(l => span("c-red", l)));
+    h += sec(`STATIONS BY SOURCE: ${Object.entries(bySrc).map(([k, v]) => (SOURCES.find(x => x.key === k)?.label || k) + " " + v.size).join(", ") || "none"}`, "", lines, true,
+      "Which fetch each station's data came from in the data loaded now. IP = Campbell Sci loggers read by the GitHub workflow; BGAN = stations in the BGAN list; Wget = ACIS (Fetch Wget or a wget_data file); FTS = fts*.csv; Campbell (other) = any other dropped CSV.");
+  }
   // BGAN result: one line per BGAN station from the last BGAN fetch
   const bl = [...bganSet()].sort();
   if (bl.length && Object.keys(S).length) {
