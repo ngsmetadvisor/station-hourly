@@ -1,4 +1,3 @@
-
 name: Station hourly tables
 
 on:
@@ -8,6 +7,18 @@ on:
         description: "Hourly records to read from each logger (48 = last 2 days)"
         required: false
         default: "48"
+      bgan:
+        description: "BGAN (satellite) station IDs"
+        required: false
+        default: "AWA BHA C1 F1 F3 GFA HRA L3 LGA MPA PDA POA R2 S2 SEA WAA"
+      include_bgan:
+        description: "Call the BGAN stations too"
+        required: false
+        default: "false"
+      bgan_window:
+        description: "Only call BGAN stations at :05, :20, :35, :50 past the hour"
+        required: false
+        default: "true"
   # Uncomment to also collect automatically every hour (keeps a full history between button presses):
   # schedule:
   #   - cron: "25 * * * *"
@@ -33,6 +44,9 @@ jobs:
       - name: Read Hourly tables from the loggers
         env:
           RECORDS: ${{ github.event.inputs.records || '48' }}
+          BGAN: ${{ github.event.inputs.bgan }}
+          INCLUDE_BGAN: ${{ github.event.inputs.include_bgan || 'false' }}
+          BGAN_WINDOW: ${{ github.event.inputs.bgan_window || 'true' }}
         run: python fetch_hourly_tables.py
 
       - name: Commit the data

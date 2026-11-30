@@ -4,7 +4,10 @@ the records as daily files in the master.csv column layout (data/YYYY-MM-DD.csv)
 
 Run by .github/workflows/station_hourly.yml. Standard library only.
 
-  RECORDS   env var, number of hourly records to read from each logger (default 48)
+  RECORDS       env var, number of hourly records to read from each logger (default 48)
+  BGAN          env var, BGAN (satellite) station IDs, separated by spaces or commas
+  INCLUDE_BGAN  env var, "true" to call the BGAN stations too (default: they are skipped)
+  BGAN_WINDOW   env var, "true" (default) = only call BGAN stations at :05, :20, :35, :50 past the hour
 """
 import csv
 import io
@@ -21,6 +24,18 @@ from urllib.request import Request, urlopen
 STATIONS_URL = "https://raw.githubusercontent.com/ngsmetadvisor/chnwxproduct/refs/heads/main/stationIP.csv"
 RECORDS = max(1, min(1000, int(os.environ.get("RECORDS", "48") or 48)))
 TIMEOUT = 25          # seconds to wait for each logger
+BGAN_TIMEOUT = 45     # seconds to wait for a BGAN (satellite) logger
+DEFAULT_BGAN = "AWA BHA C1 F1 F3 GFA HRA L3 LGA MPA PDA POA R2 S2 SEA WAA"
+BGAN = {x.strip().upper() for x in re.split(r"[\s,;]+", os.environ.get("BGAN") or DEFAULT_BGAN) if x.strip()}
+INCLUDE_BGAN = (os.environ.get("INCLUDE_BGAN", "") or "").lower() in ("1", "true", "yes")
+BGAN_WINDOW = (os.environ.get("BGAN_WINDOW", "true") or "true").lower() in ("1", "true", "yes")
+BGAN_MINUTES = (5, 20, 35, 50)   # BGAN stations may only be called in these minutes...
+BGAN_WINDOW_LEN = 2              # ...and this many minutes after (05-06, 20-21, 35-36, 50-51)
+
+
+def in_bgan_window(now=None):
+    m = (now or datetime.now(timezone.utc)).minute
+    return any(x <= m < x + BGAN_WINDOW_LEN for x in BGAN_MINUTES)
 WORKERS = 24          # loggers read at the same time
 DEFAULT_PORT = "8000"
 DATA_DIR = "data"
@@ -71,10 +86,19 @@ def load_stations():
             return r[i].strip() if 0 <= i < len(r) else ""
         if not get("id") or not IP_RE.match(get("ip")):
             continue
-        if "inmarsat" in get("tel").lower():          # satellite stations are not called
-            continue
+        flags = []
+        m = re.search(r"((?:\d{1,3}\.){3}\d{1,3})", get("web"))
+        if m and m.group(1) != get("ip"):
+            flags.append("Web Access link uses %s but IP Address column says %s (using %s)" % (m.group(1), get("ip"), get("ip")))
         out.append({"id": get("id").upper(), "name": get("name"), "ip": get("ip"),
-                    "port": web_port(get("web"))})
+                    "port": web_port(get("web")), "flags": flags})
+    by_ip = {}
+    for st in out:
+        by_ip.setdefault(st["ip"], []).append(st["id"])
+    for st in out:
+        others = [x for x in by_ip[st["ip"]] if x != st["id"]]
+        if others:
+            st["flags"].append("same IP (%s) as %s" % (st["ip"], ", ".join(others)))
     return out
 
 
@@ -169,8 +193,14 @@ def to_master_rows(stn, header, rows):
 
 
 def fetch(st):
+    if st["id"] in BGAN and (not INCLUDE_BGAN or (BGAN_WINDOW and not in_bgan_window())):
+        why = "BGAN - not called" if not INCLUDE_BGAN else "BGAN - outside the :05/:20/:35/:50 call window"
+        return ({"id": st["id"], "name": st["name"], "ok": False, "skipped": True, "bgan": True,
+                 "error": why, "ms": None, "records": 0, "first": "", "last": "",
+                 "missingFields": [], "flags": st.get("flags", [])}, {})
     url = "http://%s:%s/command=TableDisplay&table=Hourly&records=%d" % (st["ip"], st["port"], RECORDS)
     rec = {"id": st["id"], "name": st["name"], "ip": st["ip"], "port": st["port"], "url": url,
+           "bgan": st["id"] in BGAN, "flags": st.get("flags", []),
            "ok": False, "error": "", "ms": None, "records": 0, "first": "", "last": "",
            "missingFields": []}
     t0 = monotonic()
@@ -178,7 +208,7 @@ def fetch(st):
     try:
         req = Request(url, headers={"User-Agent": "station-hourly/1.0"})
         try:
-            resp = urlopen(req, timeout=TIMEOUT)
+            resp = urlopen(req, timeout=BGAN_TIMEOUT if st["id"] in BGAN else TIMEOUT)
         except HTTPError as e:
             resp = e
         body = resp.read(3_000_000).decode("utf-8", errors="replace")
@@ -229,7 +259,7 @@ def write_day(d, rows):
 
 def main():
     stations = load_stations()
-    print("Reading %d records from %d loggers..." % (RECORDS, len(stations)))
+    print("Reading %d records from %d loggers (BGAN stations %s)..." % (RECORDS, len(stations), "included" if INCLUDE_BGAN else "skipped"))
     with ThreadPoolExecutor(max_workers=WORKERS) as ex:
         results = list(ex.map(fetch, stations))
 
@@ -259,6 +289,8 @@ def main():
     status = {
         "fetched_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "records": RECORDS,
+        "bgan": sorted(BGAN),
+        "includeBgan": INCLUDE_BGAN,
         "fieldMap": {c: names for c, _, names in FIELD_MAP},
         "days": days,
         "stations": {rec["id"]: rec for rec, _ in results},
@@ -269,7 +301,7 @@ def main():
     ok = sum(1 for rec, _ in results if rec["ok"])
     print("Done: %d of %d loggers gave hourly records." % (ok, len(results)))
     for rec, _ in results:
-        if not rec["ok"]:
+        if not rec["ok"] and not rec.get("skipped"):
             print("  no data  %-5s %s" % (rec["id"], rec["error"]))
 
 
