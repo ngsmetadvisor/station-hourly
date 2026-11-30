@@ -123,6 +123,7 @@
     <button class="btn" id="ghBtn" title="Don't call the stations - load the data the workflow already saved on GitHub and check it">Load saved data from GitHub</button>
     <button class="btn" id="procBtn" title="Run the checks again on the data you last used (GitHub or dropped files), e.g. after changing the days or stations to remove">Re-process (no new fetch)</button>
     <button class="btn export" id="exportBtn" disabled>Export master.csv</button>
+    <button class="btn danger" id="clearAllBtn" title="Clear everything loaded on this page: fetched/GitHub data, dropped files, timeline and report (nothing on GitHub is deleted)">Clear all data</button>
     <button class="btn export" id="exportTodayBtn" disabled title="Only today's rows from 06:00 (logger time, MST) onward, in the master.csv format">Export today from 06:00</button>
 
   </div>
@@ -872,6 +873,15 @@ function showDropInfo() {
   $("dropClear").disabled = !dropped.length;
   $("dropInfo").innerHTML = dropped.length ? `<b>${dropped.length} file(s):</b> ` + dropped.map(f => esc(f.name)).join(", ") : "No files dropped.";
 }
+$("clearAllBtn").addEventListener("click", () => {
+  if (busy) return;
+  dropped = []; showDropInfo();
+  R = null; grid = null; selStn = null; selH = -1; lastSource = "github";
+  $("out").classList.add("hidden"); $("detailPanel").classList.add("hidden");
+  $("wfPanel").classList.add("hidden"); $("wfLog").innerHTML = ""; $("wfSteps").innerHTML = "";
+  $("availBox").innerHTML = ""; $("report").innerHTML = ""; $("cards").innerHTML = ""; $("srcLine").innerHTML = "";
+  $("exportBtn").disabled = $("exportTodayBtn").disabled = true;
+});
 $("dropClear").addEventListener("click", () => {
   dropped = []; showDropInfo();
   if (lastSource !== "github") { R = null; $("out").classList.add("hidden"); $("exportBtn").disabled = $("exportTodayBtn").disabled = true; }
