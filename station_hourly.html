@@ -60,6 +60,7 @@
   .av-ok { fill: var(--ok); } .av-in { fill: var(--interp); } .av-pa { fill: var(--part); }
   .av-no { fill: var(--no); fill-opacity: .25; }
   .av-sk { fill: #9aa3b2; fill-opacity: .35; }
+  .av-nf { fill: #eef0f3; stroke: #c9ced6; stroke-width: .6; stroke-dasharray: 2 1.5; }
   .av-sel { fill: none; stroke: var(--ink); stroke-width: 1.5; }
   .ch-text { fill: var(--ink); font-size: 10px; }
   .ch-major { stroke: #9aa3b2; stroke-width: 1; }
@@ -158,6 +159,7 @@
       <span><span class="swc" style="background:var(--part)"></span>Some values still missing</span>
       <span><span class="swc" style="background:rgba(211,58,47,.3)"></span>No values</span>
       <span><span class="swc" style="background:rgba(154,163,178,.45)"></span>BGAN - not called</span>
+      <span><span class="swc" style="background:#eef0f3;outline:1px dashed #9aa3b2"></span>Not fetched yet (after the last fetch, up to now) - press GO</span>
       <span>* = BGAN station</span>
       <span>One row per station, one column per hour. Hover for details, click to show that station's hours below. The bars show how many stations have data.</span>
     </div>
@@ -510,7 +512,14 @@ function drawTimeline() {
   // map station -> hour index -> row
   const at = new Map();
   for (const r of R.rows) if (r.ok) { let m = at.get(r.stn); if (!m) { m = new Map(); at.set(r.stn, m); } m.set(Math.round((r.t - R.tMin) / H), r); }
-  const nT = R.nH, nS = list.length, mL = 52, mR = 8, RHt = 11, SH = 70;
+  // GitHub data: run the grid up to the current hour, so hours after the last fetch show as "not fetched yet"
+  const toNaive = d => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours());
+  const nowH = toNaive(new Date());
+  let fetchedH = null;
+  if (lastSource === "github" && R.status?.fetched_at) { const f = new Date(R.status.fetched_at.replace(/(\d{2}:\d{2}:\d{2})(?!.*(Z|[+-]\d{2}:?\d{2}))$/, "$1Z")); if (!isNaN(f)) fetchedH = toNaive(f); }
+  const tEnd = lastSource === "github" ? Math.max(R.tMax, nowH) : R.tMax;
+  const nT = Math.round((tEnd - R.tMin) / H) + 1, nS = list.length, mL = 52, mR = 8, RHt = 11, SH = 70;
+  const notFetched = i => lastSource === "github" && (i >= R.nH || (fetchedH !== null && R.tMin + i * H > fetchedH));
   const W = Math.max(480, box.clientWidth - 4), cw = (W - mL - mR) / nT, Ht = nS * RHt;
   const counts = new Array(nT).fill(0);
   let g = "", top = "";
@@ -519,7 +528,8 @@ function drawTimeline() {
     const skipped = !!R.status?.stations?.[id]?.skipped;
     for (let i = 0; i < nT; i++) {
       let st = cellState(m.get(i));
-      if (st === "no" && skipped) st = "sk";
+      if (st === "no" && notFetched(i)) st = "nf";
+      else if (st === "no" && skipped) st = "sk";
       if (st === "ok" || st === "in") counts[i]++;
       g += `<rect class="av-${st}" x="${(mL + i * cw + 0.5).toFixed(1)}" y="${row * RHt + 0.5}" width="${Math.max(0.5, cw - 1).toFixed(1)}" height="${RHt - 1}"/>`;
     }
@@ -545,7 +555,12 @@ function drawTimeline() {
     `<rect id="avSelRow" class="av-sel" x="${mL}" width="${W - mL - mR}" height="${RHt}" style="display:none"/>` +
     `<rect id="avSelCol" class="av-sel" y="0" width="${cw.toFixed(1)}" height="${Ht}" style="display:none"/></svg></div>` +
     `<div class="ch-tip hidden" id="avTip"></div>`;
-  $("availCount").textContent = `Latest hour ${fmtT(R.tMax)}: ${counts[nT - 1]} of ${nS} stations with data`;
+  const lastDataI = Math.round((R.tMax - R.tMin) / H);
+  const nfH = lastSource === "github" ? Math.max(0, Math.round((nowH - (fetchedH !== null ? Math.min(fetchedH, R.tMax) : R.tMax)) / H)) : 0;
+  $("availCount").innerHTML = lastSource === "github"
+    ? `Now ${fmtT(nowH)} &nbsp;|&nbsp; latest data ${fmtT(R.tMax)}: ${counts[lastDataI]} of ${nS} stations` +
+      (nfH > 0 ? ` &nbsp;|&nbsp; <b class="c-amb">${nfH} h not fetched yet - press GO</b>` : ` &nbsp;|&nbsp; <span class="c-grn">up to date</span>`)
+    : `Latest hour ${fmtT(R.tMax)}: ${counts[nT - 1]} of ${nS} stations with data`;
   grid = { list, at, mL, cw, RHt, nT, W };
 
   const tip = $("avTip"), gsvg = $("avGrid"), tsvg = $("avTop");
@@ -555,12 +570,12 @@ function drawTimeline() {
     tip.innerHTML = html; tip.classList.remove("hidden"); if (left > box.clientWidth - 250) left -= 264;
     tip.style.left = Math.max(0, left) + "px"; tip.style.top = (e.clientY - b.top + 14) + "px"; };
   const hide = () => tip.classList.add("hidden");
-  const label = { ok: "All values received", in: "Missing values interpolated", pa: "Some values missing", no: "No values", sk: "BGAN - not called" };
+  const label = { ok: "All values received", in: "Missing values interpolated", pa: "Some values missing", no: "No values", sk: "BGAN - not called", nf: "Not fetched yet - press GO" };
   gsvg.addEventListener("mousemove", e => {
     const p = pos(e, gsvg), c = colOf(p.x), row = Math.floor(p.y / RHt);
     if (c < 0 || row < 0 || row >= list.length) return hide();
     const id = list[row], r = (at.get(id) || new Map()).get(c);
-    let st = cellState(r); if (st === "no" && R.status?.stations?.[id]?.skipped) st = "sk";
+    let st = cellState(r); if (st === "no" && notFetched(c)) st = "nf"; else if (st === "no" && R.status?.stations?.[id]?.skipped) st = "sk";
     const name = R.status?.stations?.[id]?.name || "";
     let vals = "";
     if (r) vals = `<br>T ${r.c[COL.T] || "-"} &nbsp;RH ${r.c[COL.RH] || "-"} &nbsp;Dir ${r.c[COL.WD] || "-"} &nbsp;Spd ${r.c[COL.WS] || "-"}`;
