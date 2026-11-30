@@ -29,6 +29,8 @@ TIMEOUT = 25          # seconds to wait for each logger
 RETRIES = 2           # loggers that fail are tried again this many times (after all the others)
 RETRY_WAIT = 10       # seconds to wait before each retry round
 BGAN_TIMEOUT = 45     # seconds to wait for a BGAN (satellite) logger
+BGAN_RETRIES = 0      # BGAN is paid per MB: never retried in the same run
+BGAN_RECORDS = 26     # BGAN: read at most this many hourly records (about one day) to keep the satellite data small
 DEFAULT_BGAN = "AWA BHA C1 F1 F3 GFA HRA L3 LGA MPA PDA POA R2 S2 SEA WAA"
 BGAN = {x.strip().upper() for x in re.split(r"[\s,;]+", os.environ.get("BGAN") or DEFAULT_BGAN) if x.strip()}
 INCLUDE_BGAN = (os.environ.get("INCLUDE_BGAN", "") or "").lower() in ("1", "true", "yes")
@@ -209,7 +211,8 @@ def fetch(st):
         return ({"id": st["id"], "name": st["name"], "ok": False, "skipped": True, "bgan": True,
                  "error": why, "ms": None, "records": 0, "first": "", "last": "",
                  "missingFields": [], "flags": st.get("flags", [])}, {})
-    url = "http://%s:%s/command=TableDisplay&table=Hourly&records=%d" % (st["ip"], st["port"], RECORDS)
+    n = min(RECORDS, BGAN_RECORDS) if st["id"] in BGAN else RECORDS
+    url = "http://%s:%s/command=TableDisplay&table=Hourly&records=%d" % (st["ip"], st["port"], n)
     rec = {"id": st["id"], "name": st["name"], "ip": st["ip"], "port": st["port"], "url": url,
            "bgan": st["id"] in BGAN, "flags": st.get("flags", []),
            "ok": False, "error": "", "ms": None, "records": 0, "first": "", "last": "",
@@ -316,7 +319,8 @@ def main():
         results = list(ex.map(fetch, stations))
         # retry the loggers that failed (timed out, refused, no table...), a few times, after a short pause
         for attempt in range(1, RETRIES + 1):
-            failed = [i for i, (rec, _) in enumerate(results) if not rec["ok"] and not rec.get("skipped")]
+            failed = [i for i, (rec, _) in enumerate(results) if not rec["ok"] and not rec.get("skipped")
+                      and not (stations[i]["id"] in BGAN and attempt > BGAN_RETRIES)]
             if not failed:
                 break
             print("Retry %d of %d: %d logger(s) - %s" % (attempt, RETRIES, len(failed),

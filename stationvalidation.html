@@ -1006,7 +1006,7 @@ function drawReport() {
     "A logger that does not answer does not change anything saved on GitHub: its earlier hours stay in the data." + (R.status?.keptCells ? ` Last fetch: ${R.status.keptCells} saved values were kept where a logger returned blanks.` : ""));
   const retried = Object.values(S).filter(s => s.ok && s.attempts > 1).sort((a, b) => a.id < b.id ? -1 : 1);
   h += sec(`ANSWERED ON A RETRY: ${retried.length}`, retried.length ? "c-amb" : "", retried.map(s => span("c-amb", `${s.id.padEnd(5)} ${(s.name || "").padEnd(28)} answered on try ${s.attempts}`)), false,
-    "Loggers that failed are tried up to 2 more times, 10 seconds apart. Those that never answered are listed above with \"(after 3 tries)\".");
+    "Loggers that failed are tried up to 2 more times, 10 seconds apart (BGAN stations are never retried, and read at most 26 records, to keep the satellite bill small). Those that never answered are listed above with \"(after 3 tries)\".");
   const skipWhy = Object.values(S).find(s => s.skipped)?.error || "";
   h += sec(`BGAN STATIONS NOT CALLED: ${skippedB.length}`, "c-mute", skippedB.length ? [skippedB.join("  ")] : [], false,
     (skipWhy.includes("window") ? "The run was outside the :05 / :20 / :35 / :50 BGAN call window." : "Turn on \"Call BGAN stations\" to include them.") +
