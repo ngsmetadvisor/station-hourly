@@ -798,7 +798,7 @@ function drawTimeline() {
     if (sv) st = "sn"; else if (st === "no" && !(at.get(id) || new Map()).size && !avAny(id)) st = "ns";
     const name = R.status?.stations?.[id]?.name || "";
     let vals = "";
-    if (r) vals = `<br>T ${r.c[COL.T] || "-"} &nbsp;RH ${r.c[COL.RH] || "-"} &nbsp;Dir ${r.c[COL.WD] || "-"} &nbsp;Spd ${r.c[COL.WS] || "-"}`;
+    if (r) vals = `<br>From: ${esc(rowSource(r)[1])}<br>T ${r.c[COL.T] || "-"} &nbsp;RH ${r.c[COL.RH] || "-"} &nbsp;Dir ${r.c[COL.WD] || "-"} &nbsp;Spd ${r.c[COL.WS] || "-"}`;
     showTip(e, `<b>${esc(id)}</b> ${esc(name)}<br>${fmtT(R.tMin + c * H)}<br>${label[st]}${sv ? " (from " + (AV_NAMES[sv] || sv) + ")" : ""}${vals}`);
   });
   gsvg.addEventListener("mouseleave", hide);
@@ -820,6 +820,17 @@ function updateSel() {
   c.style.display = ""; c.setAttribute("x", (grid.mL + selH * grid.cw).toFixed(1));
 }
 
+// where a row came from, in words: [short label, longer text]
+function rowSource(r) {
+  if (!r) return ["", ""];
+  if (r.isNew) return ["added", "hour added by interpolation (no source)"];
+  const k = srcKind(r), file = r.grp && r.grp.startsWith("drop:") ? r.grp.slice(5) : "";
+  if (k === "ip") return ["IP logger", "Campbell Sci logger read by IP (GitHub workflow, data/*.csv)"];
+  if (k === "bgan") return ["BGAN", "BGAN station - Fetch BGAN (GitHub workflow)"];
+  if (k === "wget") return ["Wget", file === "wget_data_server.csv" ? "ACIS via Fetch Wget (kept on the server)" : "ACIS - dropped file " + file];
+  if (k === "fts") return ["FTS", "autocaller - dropped file " + file];
+  return ["CSV", "dropped file " + file];
+}
 function drawDetail() {
   if (!selStn) return;
   const m = grid.at.get(selStn) || new Map();
@@ -828,11 +839,18 @@ function drawDetail() {
   $("detailTitle").innerHTML = `${esc(selStn)} ${esc(st?.name || "")} <span class="count">` +
     (st ? (st.ok ? `logger answered${st.attempts > 1 ? " on try " + st.attempts : ""}: ${st.records} records, ${esc(st.first)} -> ${esc(st.last)}` : `<span class="c-red">logger did not answer: ${esc(st.error)}${st.lastGood ? " - saved data up to " + esc(st.lastGood) + " kept" : ""}</span>`) : "") +
     (st && st.missingFields && st.missingFields.length ? ` &nbsp;<span class="c-amb">fields not in this logger's table: ${esc(st.missingFields.join(", "))}</span>` : "") + "</span>";
-  const hdr = ["Time", "F T", "G RH", "H Dir", "I Spd", "J Gust", "K Precip", "L maxT", "M minT", "N maxRH", "O minRH"];
+  // which sources this station's hours came from
+  const cnt = new Map();
+  for (const r of m.values()) { const [, long] = rowSource(r); cnt.set(long, (cnt.get(long) || 0) + 1); }
+  $("detailTitle").innerHTML += `<div style="font-size:13px;font-weight:400;margin-top:4px"><b>Data from:</b> ` +
+    ([...cnt].map(([k, n]) => `${esc(k)} <b>${n} h</b>`).join(" &nbsp;|&nbsp; ") || '<span class="c-red">no data loaded for this station</span>') + `</div>`;
+  const hdr = ["Time", "Source", "F T", "G RH", "H Dir", "I Spd", "J Gust", "K Precip", "L maxT", "M minT", "N maxRH", "O minRH"];
   let html = "<tr>" + hdr.map((h, i) => `<th class="${i ? "" : "l"}">${h}</th>`).join("") + "</tr>";
   for (let i = R.nH - 1; i >= 0; i--) {
     const r = m.get(i), t = R.tMin + i * H;
-    html += `<tr class="${i === selH ? "sel" : ""} ${r && r.isNew ? "newrow" : ""}" id="dr${i}"><td class="l">${fmtT(t)}</td>`;
+    const [sl, sLong] = rowSource(r), seen = !r && typeof avSeen === "function" ? avSeen(selStn, t) : null;
+    html += `<tr class="${i === selH ? "sel" : ""} ${r && r.isNew ? "newrow" : ""}" id="dr${i}"><td class="l">${fmtT(t)}</td>` +
+      `<td class="l" title="${esc(seen ? "not in the data loaded now - seen before from " + (AV_NAMES[seen] || seen) + " (saved log)" : sLong)}" style="font-size:12px;color:var(--mute)">${seen ? "seen: " + esc(AV_NAMES[seen] || seen) : esc(sl)}</td>`;
     for (let k = COL.T; k <= COL.RHMIN; k++) {
       const v = r ? r.c[k] : "", mk = r ? r.mark[k] : null;
       const cls = mk ? "m-" + mk : (INT_COLS.includes(k) && blank(v) ? "m-miss" : "");
