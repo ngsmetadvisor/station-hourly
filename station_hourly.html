@@ -109,7 +109,8 @@
       <input type="text" id="exclude" placeholder="Enter = keep all">
     </label>
     <button class="btn primary" id="goBtn">GO: Fetch from stations + process</button>
-    <button class="btn" id="procBtn" title="Load the data already saved on GitHub and run the checks again (e.g. after changing the days or stations to remove) without calling the stations">Re-process (no new fetch)</button>
+    <button class="btn" id="ghBtn" title="Don't call the stations - load the data the workflow already saved on GitHub and check it">Load saved data from GitHub</button>
+    <button class="btn" id="procBtn" title="Run the checks again on the data you last used (GitHub or dropped files), e.g. after changing the days or stations to remove">Re-process (no new fetch)</button>
     <button class="btn export" id="exportBtn" disabled>Export master.csv</button>
 
   </div>
@@ -812,26 +813,29 @@ async function loadAndProcess() {
 }
 function wfSayMaybe(m) { if (!$("wfPanel").classList.contains("hidden")) wfSay(m); }
 
-async function go(fetchFirst) {
-  $("goBtn").disabled = $("procBtn").disabled = true;
+async function go(fetchFirst, fromGitHub) {
+  $("goBtn").disabled = $("procBtn").disabled = $("ghBtn").disabled = true;
   try {
     const records = Math.min(1000, (daysVal() + 1) * 24 + 6);
     if (fetchFirst) {
       await runWorkflow(records);
       lastSource = "github";
     }
+    if (fromGitHub) lastSource = "github";
     if (!fetchFirst && lastSource === "drop" && dropped.length) processDropped();
     else await loadAndProcess();
+    if (fromGitHub && !$("wfPanel").classList.contains("hidden")) wfSay("Loaded the saved data from GitHub (no new fetch).");
     if (fetchFirst) { wfBar(100, "ok"); wfSay("Done."); }
   } catch (e) {
     $("wfPanel").classList.remove("hidden");
     wfBar($("wfBar").value, "fail"); wfSay("Failed: " + e.message);
   } finally {
-    $("goBtn").disabled = $("procBtn").disabled = false;
+    $("goBtn").disabled = $("procBtn").disabled = $("ghBtn").disabled = false;
   }
 }
 $("goBtn").addEventListener("click", () => go(true));
 $("procBtn").addEventListener("click", () => go(false));
+$("ghBtn").addEventListener("click", () => go(false, true));
 let rt; window.addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => { if (R) drawTimeline(); }, 200); });
 
 // expose for testing
