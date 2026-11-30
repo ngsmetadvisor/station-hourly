@@ -109,6 +109,12 @@
   .card.jump:hover { box-shadow: 0 2px 8px rgba(0,0,0,.15); transform: translateY(-1px); }
   .flash { animation: flash 1.6s ease-out; }
   @keyframes flash { 0% { background: #fff3bf; } 100% { background: transparent; } }
+  .pills { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; font-size: 12px; color: var(--mute); }
+  .spill { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 16px; background: #e5e7eb; color: #6b7280; font-weight: 600; font-size: 13px; border: 1px solid #d1d5db; }
+  .spill .dot { width: 9px; height: 9px; border-radius: 50%; background: #9ca3af; }
+  .spill.on { background: #dcfce7; color: #166534; border-color: #86efac; }
+  .spill.on .dot { background: var(--ok); box-shadow: 0 0 6px var(--ok); }
+  .spill small { font-weight: 400; opacity: .8; }
   .hidden { display: none !important; }
 </style>
 </head>
@@ -144,6 +150,7 @@
     <button class="btn bganbtn" id="bganBtn" disabled title="Fetch only the BGAN stations. Only allowed at :05, :20, :35 and :50 past the hour (2 minutes each)">Fetch BGAN</button>
     <button class="btn" id="bganReset" title="Put the list back to the default">Reset list</button>
   </div>
+  <div class="pills" id="srcPills"></div>
   <div class="hint" id="failHint"></div>
   <div class="hint" id="bganHint"></div>
   <div class="hint" id="rangeHint"></div>
@@ -330,6 +337,7 @@ function tick() {
   $("bganHint").innerHTML = hint;
 }
 tick(); setInterval(tick, 1000);
+setInterval(() => { try { drawPills(); } catch (e) {} }, 60000);
 $("bganReset").addEventListener("click", () => { $("bgan").value = DEFAULT_BGAN; store.set("stationHourlyBgan", DEFAULT_BGAN); });
 function bganSet() { return new Set($("bgan").value.split(/[\s,;]+/).map(x => x.trim().toUpperCase()).filter(Boolean)); }
 
@@ -1137,6 +1145,46 @@ setTimeout(() => go(false, true), 300);
 let rt; window.addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => { if (R) drawTimeline(); }, 200); });
 
 
+/* ======================= DATA SOURCE PILLS ======================= */
+// Which source a row came from:
+//   ip       - Campbell Sci loggers read by IP (GitHub workflow), not BGAN
+//   bgan     - BGAN stations (in the BGAN list) - normally from Element 360, not available yet
+//   wget     - dropped wget_data_*.csv (from the .bat)
+//   fts      - dropped fts*.csv (autocaller)
+//   campbell - any other dropped CSV (Campbell Sci stations from elsewhere)
+//   fires    - FIRES export dropped in the missing-stations box
+const SOURCES = [
+  { key: "ip",       label: "IP (Campbell Sci)", tip: "Campbell Sci loggers read by IP through the GitHub workflow" },
+  { key: "bgan",     label: "BGAN",              tip: "BGAN stations - from Element 360 (not available yet, to investigate) or the Fetch BGAN button" },
+  { key: "wget",     label: "Wget",              tip: "wget_data_<date>_<time>_<length>.csv from the .bat, dropped on this page" },
+  { key: "fts",      label: "FTS",               tip: "fts*.csv from the autocaller, dropped on this page" },
+  { key: "campbell", label: "Campbell (other)",  tip: "other Campbell Sci CSV files dropped on this page" },
+  { key: "fires",    label: "FIRES",             tip: "FIRES export dropped in the missing-stations box (counts for the whole day)" },
+];
+function srcKind(r) {
+  if (r.grp === "github") return bganSet().has(r.stn.toUpperCase()) ? "bgan" : "ip";
+  const name = (r.grp || "").replace(/^drop:/, "").toLowerCase();
+  if (name.startsWith("wget_data")) return "wget";
+  if (name.startsWith("fts")) return "fts";
+  return "campbell";
+}
+// 06:00 GMT-6 until 12:00, then 12:00 - a pill lights up when the shared log has data from that source for that hour today
+function pillTarget() { const lg = new Date(loggerNow()); return lg.getUTCHours() < 12 ? "06" : "12"; }
+function drawPills() {
+  const el = $("srcPills"); if (!el) return;
+  const today = ymd(todayNaive()), hh = pillTarget(), day = (typeof msLog !== "undefined" && msLog.seen && msLog.seen[today]) || {};
+  const count = {}; SOURCES.forEach(s => count[s.key] = 0);
+  for (const src of Object.values(day)) {
+    const parts = src.split(", ");
+    for (const s of SOURCES) {
+      if (s.key === "fires" ? parts.includes("FIRES") : parts.includes(`${s.key} ${hh}`) || (s.key === "ip" && parts.includes(`logger ${hh}`)) || (s.key === "campbell" && parts.includes(`csv ${hh}`))) count[s.key]++;
+    }
+  }
+  el.innerHTML = `<span>Data in for <b>${hh}:00 GMT-6</b> today (${today}) - shared by all computers:</span>` +
+    SOURCES.map(s => `<span class="spill ${count[s.key] ? "on" : ""}" title="${esc(s.tip)}"><span class="dot"></span>${esc(s.label)}${count[s.key] ? ` <small>${count[s.key]} stn</small>` : ""}</span>`).join("") +
+    (hh === "06" ? `<span>(switches to 12:00 at noon)</span>` : "");
+}
+
 /* ======================= DAILY MISSING / BROKEN STATIONS ======================= */
 // One shared log on the server: per day, which stations were SEEN and by what (logger 06, logger 12, csv 06, csv 12, FIRES).
 const MS_PHP = "missing_log.php";        // same folder as this page
@@ -1167,7 +1215,7 @@ async function msSave(part) {
   if (part.list) msLog.list = { ...part.list, savedAt: new Date().toISOString() };
   for (const [d, ids] of Object.entries(part.seen || {})) {
     const day = msLog.seen[d] || (msLog.seen[d] = {});
-    for (const [id, src] of Object.entries(ids)) { const have = day[id] ? day[id].split(", ") : []; if (!have.includes(src)) have.push(src); day[id] = have.join(", "); }
+    for (const [id, src] of Object.entries(ids)) { const have = day[id] ? day[id].split(", ") : []; src.split(", ").forEach(s => { if (s && !have.includes(s)) have.push(s); }); day[id] = have.join(", "); }
   }
   for (const [d, ids] of Object.entries(part.cover || {})) { const have = new Set(msLog.cover[d] || []); ids.forEach(x => have.add(x)); msLog.cover[d] = [...have].sort(); }
   for (const [d, src] of Object.entries(part.checked || {})) { const have = msLog.checked[d] ? msLog.checked[d].split(", ") : []; if (!have.includes(src)) have.push(src); msLog.checked[d] = have.join(", "); }
@@ -1183,6 +1231,7 @@ async function msSave(part) {
   return "browser";
 }
 function msShowListInfo() {
+  drawPills();
   const L = msLog.list;
   $("msListInfo").innerHTML = (L && L.stations && L.stations.length
     ? `Station list: <b>${L.stations.length}</b> stations from ${esc(L.source || "?")} (saved ${esc((L.savedAt || "").slice(0, 10))})`
@@ -1241,8 +1290,11 @@ async function msAutoCheck() {
     if (!r.ok || !r.orig || !r.orig.some(Boolean)) continue;          // must have real (not interpolated) data
     const hr = new Date(r.t).getUTCHours();
     if (!MS_HOURS.includes(hr)) continue;
-    const d = ymd(r.t), src = (r.grp === "github" ? "logger " : "csv ") + pad2(hr);
-    (seen[d] || (seen[d] = {}))[r.stn.toUpperCase()] = src;
+    const d = ymd(r.t), src = srcKind(r) + " " + pad2(hr);
+    const day = seen[d] || (seen[d] = {}), id = r.stn.toUpperCase();
+    const have = day[id] ? day[id].split(", ") : [];
+    if (!have.includes(src)) have.push(src);
+    day[id] = have.join(", ");
   }
   // a day/hour counts as checked when the loaded data covers it (and it is not in the future)
   for (let t = Math.floor(R.tMin / (24 * H)) * 24 * H; t <= R.tMax; t += 24 * H) {

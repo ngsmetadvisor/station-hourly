@@ -69,9 +69,8 @@ if ($action === 'save' && $_SERVER['REQUEST_METHOD'] === 'POST') {
             if (!isset($log['seen'][$date]) || !is_array($log['seen'][$date])) $log['seen'][$date] = [];
             foreach ($ids as $id => $src) {
                 $id = clean_id($id); if (!$id) continue;
-                $src = clean_txt($src, 30);
                 $have = isset($log['seen'][$date][$id]) ? explode(', ', $log['seen'][$date][$id]) : [];
-                if ($src !== '' && !in_array($src, $have, true)) $have[] = $src;
+                foreach (explode(',', clean_txt($src, 120)) as $one) { $one = trim($one); if ($one !== '' && !in_array($one, $have, true)) $have[] = $one; }
                 $log['seen'][$date][$id] = implode(', ', array_filter($have));
             }
         }
