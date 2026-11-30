@@ -166,7 +166,7 @@
 (function () {
 "use strict";
 /* ======================= SETTINGS ======================= */
-const PHP_URL   = "station_hourly.php";   // same folder as this page; calls the loggers directly. Set to "" to use the GitHub workflow instead
+const PHP_URL   = "";   // "" = use the GitHub workflow (GoDaddy blocks the loggers' port 8000). "station_hourly.php" = call through the PHP in this folder
 const PHP_PARALLEL = 8;                                           // stations called at the same time
 const DEFAULT_BGAN = "AWA BHA C1 F1 F3 GFA HRA L3 LGA MPA PDA POA R2 S2 SEA WAA";   // BGAN (satellite) stations - editable on the page
 const LOGGER_TIMEOUT = 20, BGAN_TIMEOUT = 45;                     // seconds to wait for a logger
