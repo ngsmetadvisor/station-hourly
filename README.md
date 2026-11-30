@@ -44,3 +44,13 @@ Change `FIELD_MAP` at the top of `fetch_hourly_tables.py` to use different field
    → Deploy from branch `main` / root. The page is then at
    https://ngsmetadvisor.github.io/station-hourly/station_hourly.html
 
+
+## Token on the server (trigger_action.php)
+
+The page sends its GitHub calls (start the workflow, follow the run, read `data/`) through `trigger_action.php`,
+which adds the token from `trigger_config.php`. The loggers are still read by the GitHub workflow.
+
+1. Upload `station_hourly.html` and `trigger_action.php` to the same folder on orangecore.net (e.g. /met/wxchart/).
+2. Copy `trigger_config.example.php` to `trigger_config.php` there and paste the token into it
+   (https://github.com/settings/personal-access-tokens/new - only `station-hourly`, Actions: Read and write).
+   Never commit `trigger_config.php` (it is in .gitignore).

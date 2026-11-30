@@ -103,7 +103,7 @@
     <button class="btn primary" id="goBtn">GO: Fetch from stations + process</button>
     <button class="btn" id="procBtn" title="Load the data already saved on GitHub and run the checks again (e.g. after changing the days or stations to remove) without calling the stations">Re-process (no new fetch)</button>
     <button class="btn export" id="exportBtn" disabled>Export master.csv</button>
-    <button class="btn hidden" id="forgetTok" title="Delete the GitHub token saved in this browser (you will be asked for it again on the next GO)">Forget token</button>
+
   </div>
   <div class="controls" style="margin-top:10px">
     <label class="f" style="flex:1;min-width:320px">BGAN (satellite) stations - edit the list, it is saved in this browser
@@ -169,6 +169,7 @@ const DEFAULT_BGAN = "AWA BHA C1 F1 F3 GFA HRA L3 LGA MPA PDA POA R2 S2 SEA WAA"
 const LOGGER_TIMEOUT = 20, BGAN_TIMEOUT = 45;                     // seconds to wait for a logger
 const BGAN_MINUTES = [5, 20, 35, 50];   // BGAN stations may only be called in these minutes past the hour...
 const BGAN_WINDOW_LEN = 2;              // ...and this many minutes after (05-06, 20-21, 35-36, 50-51)
+const TOKEN_PHP = "trigger_action.php";     // same folder as this page; adds the GitHub token (kept in trigger_config.php on the server)
 const REPO      = "ngsmetadvisor/station-hourly";
 const WF_FILE   = "station_hourly.yml";
 const BRANCH    = "main";
@@ -197,25 +198,17 @@ const ymd = ms => { const d = new Date(ms); return `${d.getUTCFullYear()}-${pad2
 function nowNaive() { const d = new Date(); return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours(), d.getMinutes()); }
 function todayNaive() { const d = new Date(); return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()); }
 
-/* ---------- token (saved in this browser after the first GO) ---------- */
-let token = "";
-try { token = localStorage.getItem("stationHourlyToken") || ""; } catch (e) {}
-function showForget() { $("forgetTok").classList.toggle("hidden", !token); }
-$("forgetTok").addEventListener("click", () => { token = ""; try { localStorage.removeItem("stationHourlyToken"); } catch (e) {} showForget(); });
-showForget();
-function askToken() {
-  const t = (window.prompt("Paste a GitHub token with Actions: Read and write on " + REPO + "\n(it is saved in this browser so you only do this once)") || "").trim();
-  if (!t) return false;
-  token = t;
-  try { localStorage.setItem("stationHourlyToken", token); } catch (e) {}
-  showForget();
-  return true;
-}
+/* ---------- GitHub calls go through trigger_action.php, which adds the token on the server ---------- */
 function ghApi(path, method, body, accept) {
   const h = { Accept: accept || "application/vnd.github+json" };
-  if (token) h.Authorization = "Bearer " + token;
   if (body) h["Content-Type"] = "application/json";
-  return fetch("https://api.github.com/repos/" + REPO + path, { method: method || "GET", headers: h, body, cache: "no-store" });
+  return fetch(TOKEN_PHP + "?gh=" + encodeURIComponent(path), { method: method || "GET", headers: h, body, cache: "no-store" });
+}
+async function phpError(r) {
+  let msg = ""; try { msg = (await r.clone().json()).message || ""; } catch (e) {}
+  if (r.status === 404 && !msg) msg = `${TOKEN_PHP} not found next to this page`;
+  if ((r.status === 401 || r.status === 403) && !/not allowed/.test(msg)) msg = (msg ? msg + " - " : "") + "check the token in trigger_config.php (needs Actions: Read and write on " + REPO + ")";
+  return `${TOKEN_PHP}: ${msg || "HTTP " + r.status}`;
 }
 
 /* ---------- BGAN list (saved in this browser) ---------- */
@@ -255,8 +248,7 @@ function showRange() {
 }
 $("days").addEventListener("input", showRange); showRange();
 $("howHint").innerHTML = `GO starts the <b>Station hourly tables</b> workflow on GitHub (it calls every logger), waits for it, then loads and checks the data. ` +
-  `The first GO asks for a GitHub token with <b>Actions: Read and write</b> on <code>${REPO}</code> ` +
-  `(<a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">create one here</a>) and saves it in this browser.`;
+  `The GitHub token is kept on this server in <code>trigger_config.php</code> and added by <code>${TOKEN_PHP}</code>, so none is needed here.`;
 
 /* ---------- workflow ---------- */
 function wfSay(m) {
@@ -275,14 +267,11 @@ async function runWorkflow(records) {
   const started = Date.now();
   wfSay(`Starting workflow (reading ${records} hourly records from each logger)...`);
   let r = await ghApi(`/actions/workflows/${WF_FILE}/dispatches`, "POST", JSON.stringify({ ref: BRANCH, inputs: { records: String(records), bgan: [...bganSet()].join(" "), include_bgan: $("incBgan").checked ? "true" : "false", bgan_window: "true" } }));
-  if (r.status === 401 || r.status === 403) { token = ""; try { localStorage.removeItem("stationHourlyToken"); } catch (e) {} showForget();
-    throw new Error(`token rejected (HTTP ${r.status}) - it needs Actions: Read and write on ${REPO}`); }
-  if (r.status === 404) throw new Error(`workflow ${WF_FILE} not found in ${REPO} (or the token cannot see it)`);
-  if (r.status !== 204) throw new Error(`HTTP ${r.status} ${(await r.text()).slice(0, 120)}`);
+  if (r.status !== 204) throw new Error(await phpError(r));
   for (let tries = 0; tries < 200; tries++) {
     await wait(4000);
     r = await ghApi(`/actions/workflows/${WF_FILE}/runs?event=workflow_dispatch&per_page=5`);
-    if (!r.ok) throw new Error("HTTP " + r.status);
+    if (!r.ok) throw new Error(await phpError(r));
     const run = ((await r.json()).workflow_runs || []).find(x => new Date(x.created_at).getTime() >= started - 60000);
     if (!run) { wfSay("Waiting for the run to start..."); wfBar(8); continue; }
     $("wfRunLink").href = run.html_url; $("wfRunLink").classList.remove("hidden");
@@ -302,10 +291,10 @@ async function runWorkflow(records) {
 
 /* ---------- load files from the repo ---------- */
 async function getFile(path) {
-  if (token) {
+  {
     const r = await ghApi(`/contents/${path}?ref=${BRANCH}`, "GET", null, "application/vnd.github.raw");
-    if (r.status === 404) return null;
     if (r.ok) return r.text();
+    if (r.status === 404) { let m = ""; try { m = (await r.clone().json()).message || ""; } catch (e) {} if (/Not Found/i.test(m)) return null; }
   }
   const r = await fetch(`https://raw.githubusercontent.com/${REPO}/${BRANCH}/${path}?t=${Date.now()}`, { cache: "no-store" });
   if (r.status === 404) return null;
@@ -704,7 +693,6 @@ async function go(fetchFirst) {
   try {
     const records = Math.min(1000, (daysVal() + 1) * 24 + 6);
     if (fetchFirst) {
-      if (!token && !askToken()) throw new Error("no token given - nothing was fetched");
       await runWorkflow(records);
     }
     await loadAndProcess();
