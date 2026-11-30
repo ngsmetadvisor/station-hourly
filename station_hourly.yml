@@ -1,0 +1,44 @@
+name: Station hourly tables
+
+on:
+  workflow_dispatch:
+    inputs:
+      records:
+        description: "Hourly records to read from each logger (48 = last 2 days)"
+        required: false
+        default: "48"
+  # Uncomment to also collect automatically every hour (keeps a full history between button presses):
+  # schedule:
+  #   - cron: "25 * * * *"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: station-hourly
+  cancel-in-progress: false
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Read Hourly tables from the loggers
+        env:
+          RECORDS: ${{ github.event.inputs.records || '48' }}
+        run: python fetch_hourly_tables.py
+
+      - name: Commit the data
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A data
+          git commit -m "Update station hourly data" || echo "No changes to commit"
+          git pull --rebase
+          git push

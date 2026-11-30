@@ -1,0 +1,277 @@
+#!/usr/bin/env python3
+"""Read the Hourly table from every station datalogger listed in stationIP.csv and save
+the records as daily files in the master.csv column layout (data/YYYY-MM-DD.csv).
+
+Run by .github/workflows/station_hourly.yml. Standard library only.
+
+  RECORDS   env var, number of hourly records to read from each logger (default 48)
+"""
+import csv
+import io
+import json
+import os
+import re
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone, timedelta
+from html.parser import HTMLParser
+from time import monotonic
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+
+STATIONS_URL = "https://raw.githubusercontent.com/ngsmetadvisor/chnwxproduct/refs/heads/main/stationIP.csv"
+RECORDS = max(1, min(1000, int(os.environ.get("RECORDS", "48") or 48)))
+TIMEOUT = 25          # seconds to wait for each logger
+WORKERS = 24          # loggers read at the same time
+DEFAULT_PORT = "8000"
+DATA_DIR = "data"
+KEEP_DAYS = 62        # daily files older than this are deleted
+IP_RE = re.compile(r"^(?:\d{1,3}\.){3}\d{1,3}$")
+MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+
+# master.csv column  <-  logger field (first one found in the table is used)
+FIELD_MAP = [
+    ("F", "temperature",  ["AirTempC", "AirTempC_Avg"]),
+    ("G", "RH",           ["RH", "RH_Avg"]),
+    ("H", "wind dir",     ["WD_Hrly", "WindDir"]),
+    ("I", "wind speed",   ["WS_kph_Hrly", "WindSpd_Kph"]),
+    ("J", "gust",         ["WindSpd_Kph_Max"]),
+    ("K", "precip",       ["Rain_mmHourlyTot"]),
+    ("L", "hourly max T", ["AirTempC_Max"]),
+    ("M", "hourly min T", ["AirTempC_Min"]),
+    ("N", "hourly max RH", ["RH_Max"]),
+    ("O", "hourly min RH", ["RH_Min"]),
+]
+HEADER = ["Stn", "Mon", "Day", "Year", "Time"] + [c for c, _, _ in FIELD_MAP]
+
+
+# ---------------- stations ----------------
+def web_port(web_url):
+    m = re.search(r"\d+\.\d+\.\d+\.\d+:(\d+)", web_url or "")
+    return m.group(1) if m and len(m.group(1)) >= 4 else DEFAULT_PORT
+
+
+def load_stations():
+    req = Request(STATIONS_URL, headers={"User-Agent": "station-hourly/1.0"})
+    text = urlopen(req, timeout=30).read().decode("utf-8-sig", errors="replace")
+    rows = list(csv.reader(io.StringIO(text)))
+    header = [h.strip() for h in rows[0]]
+
+    def col(name, prefix=False):
+        for i, h in enumerate(header):
+            if (h.startswith(name) if prefix else h == name):
+                return i
+        return -1
+
+    ix = {"id": col("Stn. ID"), "name": col("Station Name"), "ip": col("IP Address"),
+          "web": col("Web Access", True), "tel": col("Telemetry")}
+    out = []
+    for r in rows[1:]:
+        def get(k):
+            i = ix[k]
+            return r[i].strip() if 0 <= i < len(r) else ""
+        if not get("id") or not IP_RE.match(get("ip")):
+            continue
+        if "inmarsat" in get("tel").lower():          # satellite stations are not called
+            continue
+        out.append({"id": get("id").upper(), "name": get("name"), "ip": get("ip"),
+                    "port": web_port(get("web"))})
+    return out
+
+
+# ---------------- logger table ----------------
+class TableParser(HTMLParser):
+    """Collects every <tr> as a list of cell texts (copes with unclosed td/tr tags)."""
+    def __init__(self):
+        super().__init__()
+        self.rows, self.row, self.cell = [], None, None
+
+    def _end_cell(self):
+        if self.cell is not None and self.row is not None:
+            self.row.append("".join(self.cell).strip())
+        self.cell = None
+
+    def _end_row(self):
+        self._end_cell()
+        if self.row:
+            self.rows.append(self.row)
+        self.row = None
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "tr":
+            self._end_row()
+            self.row = []
+        elif tag in ("td", "th"):
+            self._end_cell()
+            if self.row is None:
+                self.row = []
+            self.cell = []
+
+    def handle_endtag(self, tag):
+        if tag in ("td", "th"):
+            self._end_cell()
+        elif tag in ("tr", "table"):
+            self._end_row()
+
+    def handle_data(self, data):
+        if self.cell is not None:
+            self.cell.append(data)
+
+
+def parse_table(body):
+    """Returns (header list, list of row lists) from a TableDisplay page."""
+    p = TableParser()
+    p.feed(body)
+    p.close()
+    rows = p.rows
+    if not any(r and r[0].strip().lower() == "timestamp" for r in rows):
+        # fall back to plain text with tabs (as the page looks when copied)
+        text = re.sub(r"<[^>]+>", "\n", body)
+        rows = [ln.split("\t") for ln in text.splitlines() if "\t" in ln]
+    for i, r in enumerate(rows):
+        if r and r[0].strip().lower() == "timestamp":
+            return [h.strip() for h in r], rows[i + 1:]
+    return None, []
+
+
+def fmt_num(s):
+    s = (s or "").strip()
+    try:
+        v = float(s)
+    except ValueError:
+        return ""
+    if v != v or v in (float("inf"), float("-inf")):      # NAN / INF from the logger
+        return ""
+    return "%.1f" % v
+
+
+def to_master_rows(stn, header, rows):
+    """Converts logger rows to master.csv rows: [stn, Mon, Day, Year, HH:00, F..O]."""
+    pos = {h: i for i, h in enumerate(header)}
+    use, missing = [], []
+    for letter, label, names in FIELD_MAP:
+        hit = next((n for n in names if n in pos), None)
+        use.append(pos[hit] if hit else None)
+        if not hit:
+            missing.append("%s (%s)" % (letter, label))
+    out = {}
+    for r in rows:
+        if not r:
+            continue
+        try:
+            t = datetime.strptime(r[0].strip()[:19], "%Y-%m-%d %H:%M:%S")
+        except ValueError:
+            continue
+        if t.minute or t.second:          # hourly table should be on the hour; skip anything else
+            continue
+        vals = [fmt_num(r[i]) if i is not None and i < len(r) else "" for i in use]
+        out[t] = [stn, MONTHS[t.month - 1], str(t.day), str(t.year), t.strftime("%H:00")] + vals
+    return out, missing
+
+
+def fetch(st):
+    url = "http://%s:%s/command=TableDisplay&table=Hourly&records=%d" % (st["ip"], st["port"], RECORDS)
+    rec = {"id": st["id"], "name": st["name"], "ip": st["ip"], "port": st["port"], "url": url,
+           "ok": False, "error": "", "ms": None, "records": 0, "first": "", "last": "",
+           "missingFields": []}
+    t0 = monotonic()
+    rows = {}
+    try:
+        req = Request(url, headers={"User-Agent": "station-hourly/1.0"})
+        try:
+            resp = urlopen(req, timeout=TIMEOUT)
+        except HTTPError as e:
+            resp = e
+        body = resp.read(3_000_000).decode("utf-8", errors="replace")
+        rec["ms"] = int((monotonic() - t0) * 1000)
+        header, raw = parse_table(body)
+        if not header:
+            rec["error"] = "Answered, but no Hourly table found"
+            return rec, rows
+        rows, missing = to_master_rows(st["id"], header, raw)
+        rec["missingFields"] = missing
+        rec["records"] = len(rows)
+        if rows:
+            rec["ok"] = True
+            rec["first"] = min(rows).strftime("%Y-%m-%d %H:00")
+            rec["last"] = max(rows).strftime("%Y-%m-%d %H:00")
+        else:
+            rec["error"] = "Hourly table is empty"
+    except Exception as e:                # timeout, refused, reset, unreachable...
+        rec["error"] = (str(getattr(e, "reason", "") or e) or e.__class__.__name__)[:120]
+    return rec, rows
+
+
+# ---------------- daily files ----------------
+def day_path(d):
+    return os.path.join(DATA_DIR, d.strftime("%Y-%m-%d") + ".csv")
+
+
+def read_day(d):
+    out = {}
+    p = day_path(d)
+    if os.path.exists(p):
+        with open(p, newline="", encoding="utf-8") as f:
+            for r in csv.reader(f):
+                if len(r) < 5 or r[0] == "Stn":
+                    continue
+                out[(r[0], r[4])] = r
+    return out
+
+
+def write_day(d, rows):
+    os.makedirs(DATA_DIR, exist_ok=True)
+    with open(day_path(d), "w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f, lineterminator="\r\n")
+        w.writerow(HEADER)
+        for k in sorted(rows):
+            w.writerow(rows[k])
+
+
+def main():
+    stations = load_stations()
+    print("Reading %d records from %d loggers..." % (RECORDS, len(stations)))
+    with ThreadPoolExecutor(max_workers=WORKERS) as ex:
+        results = list(ex.map(fetch, stations))
+
+    # merge new records into the daily files (newer values replace older ones)
+    by_day = {}
+    for rec, rows in results:
+        for t, row in rows.items():
+            by_day.setdefault(t.date(), {})[(row[0], row[4])] = row
+    for d, new in sorted(by_day.items()):
+        cur = read_day(d)
+        cur.update(new)
+        write_day(d, cur)
+        print("  %s: %d new/updated rows, %d total" % (d, len(new), len(cur)))
+
+    # drop old files, list what is kept
+    cutoff = datetime.now(timezone.utc).date() - timedelta(days=KEEP_DAYS)
+    days = []
+    for name in sorted(os.listdir(DATA_DIR)):
+        m = re.match(r"^(\d{4}-\d{2}-\d{2})\.csv$", name)
+        if not m:
+            continue
+        if datetime.strptime(m.group(1), "%Y-%m-%d").date() < cutoff:
+            os.remove(os.path.join(DATA_DIR, name))
+        else:
+            days.append(m.group(1))
+
+    status = {
+        "fetched_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "records": RECORDS,
+        "fieldMap": {c: names for c, _, names in FIELD_MAP},
+        "days": days,
+        "stations": {rec["id"]: rec for rec, _ in results},
+    }
+    with open(os.path.join(DATA_DIR, "status.json"), "w", encoding="utf-8") as f:
+        json.dump(status, f, indent=1)
+
+    ok = sum(1 for rec, _ in results if rec["ok"])
+    print("Done: %d of %d loggers gave hourly records." % (ok, len(results)))
+    for rec, _ in results:
+        if not rec["ok"]:
+            print("  no data  %-5s %s" % (rec["id"], rec["error"]))
+
+
+if __name__ == "__main__":
+    main()

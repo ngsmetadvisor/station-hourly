@@ -1,0 +1,672 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Station Hourly - Fetch, Validate, Export</title>
+<style>
+  :root {
+    --bg: #f2f4f7; --card: #fff; --ink: #1d2330; --mute: #6b7280; --line: #e2e6ec; --accent: #2563eb;
+    --ok: #1f9d55; --interp: #3b82f6; --part: #e0a100; --no: #d33a2f; --amber: #d98a00;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 system-ui, "Segoe UI", sans-serif; background: var(--bg); color: var(--ink); }
+  header.top { background: #1d2330; color: #fff; padding: 14px 20px; }
+  header.top h1 { margin: 0; font-size: 18px; }
+  header.top .sub { color: #aab2c0; font-size: 12px; margin-top: 2px; }
+  main { padding: 16px 20px 40px; max-width: 1500px; margin: 0 auto; }
+  .panel { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; margin-bottom: 14px; }
+  .panel > h2 { margin: 0 0 8px; font-size: 15px; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+  .panel > h2 .count { font-size: 12px; font-weight: 400; color: var(--mute); }
+  .controls { display: flex; flex-wrap: wrap; gap: 12px 18px; align-items: flex-end; }
+  .controls label.f { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--mute); }
+  .controls input[type=number], .controls input[type=text] { padding: 7px 8px; border: 1px solid var(--line); border-radius: 6px; font-size: 14px; }
+  .controls input[type=number] { width: 80px; }
+  .controls input[type=text] { width: 230px; }
+  .btn { padding: 8px 14px; border: 1px solid var(--line); background: #fff; border-radius: 7px; cursor: pointer; font-size: 14px; }
+  .btn:hover:not(:disabled) { border-color: #9aa3b2; }
+  .btn:disabled { opacity: .45; cursor: default; }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 700; padding: 12px 26px; font-size: 16px; }
+  .btn.export { border-color: var(--ok); color: var(--ok); font-weight: 600; }
+  .btn.export:hover:not(:disabled) { background: var(--ok); color: #fff; }
+  .hint { font-size: 12px; color: var(--mute); margin-top: 8px; }
+  .hint a { color: var(--accent); }
+  /* green horizontal toggle switch */
+  .tg { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; user-select: none; font-size: 13px; }
+  .tg input { display: none; }
+  .tg .sw { width: 40px; height: 22px; background: #c9ced6; border-radius: 11px; position: relative; transition: .2s; flex: none; }
+  .tg .sw::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; background: #fff; border-radius: 50%; transition: .2s; box-shadow: 0 1px 2px rgba(0,0,0,.3); }
+  .tg input:checked + .sw { background: var(--ok); }
+  .tg input:checked + .sw::after { left: 21px; }
+  /* workflow progress */
+  #wfPanel progress { width: 100%; height: 12px; }
+  #wfPanel progress.fail { accent-color: var(--no); }
+  #wfPanel progress.ok { accent-color: var(--ok); }
+  #wfSteps { list-style: none; padding: 0; margin: 8px 0; font-size: 13px; columns: 2; }
+  #wfSteps .ic { display: inline-block; width: 18px; }
+  .st-success .ic { color: var(--ok); } .st-failure .ic { color: var(--no); } .st-in_progress .ic { color: var(--accent); }
+  #wfLog { font: 12px ui-monospace, Consolas, monospace; color: var(--mute); margin: 6px 0 0; padding-left: 18px; max-height: 120px; overflow: auto; }
+  /* cards */
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 14px; }
+  .card { background: #fff; border: 1px solid var(--line); border-left: 5px solid #9aa3b2; border-radius: 10px; padding: 10px 12px; }
+  .card .n { font-size: 24px; font-weight: 700; }
+  .card .l { font-size: 12px; color: var(--mute); }
+  .card.ok { border-left-color: var(--ok); } .card.in { border-left-color: var(--interp); }
+  .card.am { border-left-color: var(--amber); } .card.no { border-left-color: var(--no); }
+  /* timeline */
+  .availbox { position: relative; }
+  .availbox svg { display: block; }
+  .availgrid { max-height: 460px; overflow-y: auto; overflow-x: hidden; border: 1px solid var(--line); border-radius: 4px; }
+  .av-ok { fill: var(--ok); } .av-in { fill: var(--interp); } .av-pa { fill: var(--part); }
+  .av-no { fill: var(--no); fill-opacity: .25; }
+  .av-sel { fill: none; stroke: var(--ink); stroke-width: 1.5; }
+  .ch-text { fill: var(--ink); font-size: 10px; }
+  .ch-major { stroke: #9aa3b2; stroke-width: 1; }
+  .ch-frame { fill: none; stroke: var(--line); }
+  .ch-tip { position: absolute; background: #1d2330; color: #fff; padding: 6px 9px; border-radius: 6px; font-size: 12px; pointer-events: none; z-index: 5; max-width: 240px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12px; color: var(--mute); margin-top: 8px; }
+  .legend .swc { display: inline-block; width: 12px; height: 12px; border-radius: 2px; vertical-align: -2px; margin-right: 5px; }
+  /* station detail table */
+  .dwrap { max-height: 420px; overflow: auto; }
+  table.dt { border-collapse: collapse; font-size: 12.5px; width: 100%; }
+  table.dt th, table.dt td { padding: 3px 7px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
+  table.dt th { position: sticky; top: 0; background: #f0f2f5; }
+  table.dt td.l, table.dt th.l { text-align: left; }
+  table.dt tr.sel td { background: #fff7d6; }
+  td.m-interp { background: #dbeafe; } td.m-calm { background: #e5e7eb; } td.m-round { background: #fde7c7; } td.m-fill { background: #d9f5e3; }
+  td.m-miss { background: #fde2e0; }
+  tr.newrow td { font-style: italic; }
+  /* report */
+  details.rep { border-top: 1px solid var(--line); padding: 6px 0; }
+  details.rep summary { cursor: pointer; font-weight: 600; }
+  details.rep pre { margin: 6px 0 0; font: 12px/1.5 ui-monospace, Consolas, monospace; white-space: pre; overflow-x: auto; max-height: 340px; }
+  .c-red { color: var(--no); } .c-amb { color: var(--amber); } .c-mag { color: #b0279a; } .c-grn { color: var(--ok); } .c-mute { color: var(--mute); }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>Station Hourly - fetch, validate, export master.csv</h1>
+  <div class="sub">Reads each logger's Hourly table through GitHub Actions, then applies the same checks and fixes as acis_goesdata_go.bat</div>
+</header>
+<main>
+
+<section class="panel">
+  <div class="controls">
+    <label class="f">Number of days (1 = today only)
+      <input type="number" id="days" value="3" min="1" max="60">
+    </label>
+    <label class="f">Stations to remove (e.g. AKA, C8, BHA)
+      <input type="text" id="exclude" placeholder="Enter = keep all">
+    </label>
+    <button class="btn primary" id="goBtn">GO: Fetch from stations + process</button>
+    <button class="btn" id="procBtn" title="Skip calling the stations and use the data already saved on GitHub">Process saved data only</button>
+    <button class="btn export" id="exportBtn" disabled>Export master.csv</button>
+    <label class="tg" title="Keep the GitHub token in this browser so you are not asked again"><input type="checkbox" id="remember"><span class="sw"></span>Remember token on this computer</label>
+  </div>
+  <div class="hint" id="rangeHint"></div>
+  <div class="hint">GO starts the <b>Station hourly tables</b> workflow on GitHub (it calls every logger), waits for it, then loads and checks the data.
+    The first time it asks for a GitHub token with <b>Actions: Read and write</b> on <code>ngsmetadvisor/station-hourly</code>:
+    <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">create one here</a>.</div>
+</section>
+
+<section class="panel hidden" id="wfPanel">
+  <h2>GitHub workflow <span class="count" id="wfStatus"></span> <a id="wfRunLink" href="#" target="_blank" rel="noopener" class="hidden" style="font-size:12px">open run on GitHub</a></h2>
+  <progress id="wfBar" max="100" value="0"></progress> <span id="wfPct" class="c-mute" style="font-size:12px"></span>
+  <ul id="wfSteps"></ul>
+  <ol id="wfLog"></ol>
+</section>
+
+<div id="out" class="hidden">
+  <div class="cards" id="cards"></div>
+
+  <section class="panel">
+    <h2>Data availability timeline <span class="count" id="availCount"></span></h2>
+    <div class="availbox" id="availBox"></div>
+    <div class="legend">
+      <span><span class="swc" style="background:var(--ok)"></span>All values received (F, G, H, I)</span>
+      <span><span class="swc" style="background:var(--interp)"></span>Missing values filled by interpolation</span>
+      <span><span class="swc" style="background:var(--part)"></span>Some values still missing</span>
+      <span><span class="swc" style="background:rgba(211,58,47,.3)"></span>No values</span>
+      <span>One row per station, one column per hour. Hover for details, click to show that station's hours below. The bars show how many stations have data.</span>
+    </div>
+  </section>
+
+  <section class="panel hidden" id="detailPanel">
+    <h2 id="detailTitle"></h2>
+    <div class="legend" style="margin:0 0 6px">
+      <span><span class="swc" style="background:#dbeafe"></span>interpolated</span>
+      <span><span class="swc" style="background:#e5e7eb"></span>calm wind rule</span>
+      <span><span class="swc" style="background:#fde7c7"></span>rounding fix</span>
+      <span><span class="swc" style="background:#d9f5e3"></span>06:00 max/min filled</span>
+      <span><span class="swc" style="background:#fde2e0"></span>still missing</span>
+      <span><i>italic row</i> = hour added by interpolation</span>
+    </div>
+    <div class="dwrap"><table class="dt" id="detailTbl"></table></div>
+  </section>
+
+  <section class="panel">
+    <h2>Report</h2>
+    <div id="report"></div>
+  </section>
+</div>
+</main>
+
+<script>
+(function () {
+"use strict";
+/* ======================= SETTINGS ======================= */
+const REPO      = "ngsmetadvisor/station-hourly";
+const WF_FILE   = "station_hourly.yml";
+const BRANCH    = "main";
+const COL = { stn: 0, mon: 1, day: 2, yr: 3, time: 4, T: 5, RH: 6, WD: 7, WS: 8, GUST: 9, PCP: 10, TMAX: 11, TMIN: 12, RHMAX: 13, RHMIN: 14 };
+const LETTER = "ABCDEFGHIJKLMNO";
+const DAY_START_HOUR = 7;     // window 07:00 day 1 -> 06:00 day 2
+const MAX_GAP = 3;            // interpolate gaps up to this many hours
+const BIG_FIX = 1.0;
+const PCP_AMBER = 10, PCP_RED = 20;
+const T_LOW = -50, T_HIGH = 50, RH_LOW = 0, RH_HIGH = 100, WS_AMBER = 100, WS_RED = 150;
+const MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+const MON_IX = { jan:0, feb:1, mar:2, apr:3, may:4, jun:5, jul:6, aug:7, sep:8, oct:9, nov:10, dec:11 };
+const INT_COLS = [COL.T, COL.RH, COL.WD, COL.WS];
+const COL_NAME = { 5: "F (T)", 6: "G (RH)", 7: "H (dir)", 8: "I (speed)" };
+const H = 3600000;
+/* ======================================================== */
+
+const $ = id => document.getElementById(id);
+const esc = v => String(v == null ? "" : v).replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
+const pad2 = n => String(n).padStart(2, "0");
+const num = s => { if (s == null) return null; s = String(s).trim(); if (s === "") return null; const v = Number(s); return isFinite(v) ? v : null; };
+const blank = s => s == null || String(s).trim() === "";
+// all times are the loggers' own clock, kept as "naive" UTC numbers so nothing shifts
+const fmtT = ms => { const d = new Date(ms); return `${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}-${pad2(d.getUTCDate())} ${pad2(d.getUTCHours())}:00`; };
+const ymd = ms => { const d = new Date(ms); return `${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}-${pad2(d.getUTCDate())}`; };
+function nowNaive() { const d = new Date(); return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours(), d.getMinutes()); }
+function todayNaive() { const d = new Date(); return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()); }
+
+/* ---------- token ---------- */
+let token = "";
+try { token = localStorage.getItem("stationHourlyToken") || ""; if (token) $("remember").checked = true; } catch (e) {}
+$("remember").addEventListener("change", () => {
+  try { if ($("remember").checked && token) localStorage.setItem("stationHourlyToken", token); else localStorage.removeItem("stationHourlyToken"); } catch (e) {}
+});
+function askToken() {
+  const t = (window.prompt("Paste a GitHub token with Actions: Read and write on " + REPO) || "").trim();
+  if (!t) return false;
+  token = t;
+  try { if ($("remember").checked) localStorage.setItem("stationHourlyToken", token); } catch (e) {}
+  return true;
+}
+function ghApi(path, method, body, accept) {
+  const h = { Accept: accept || "application/vnd.github+json" };
+  if (token) h.Authorization = "Bearer " + token;
+  if (body) h["Content-Type"] = "application/json";
+  return fetch("https://api.github.com/repos/" + REPO + path, { method: method || "GET", headers: h, body, cache: "no-store" });
+}
+
+/* ---------- days hint ---------- */
+const WD = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+function daysVal() { const n = parseInt($("days").value, 10); return isNaN(n) || n < 1 ? 1 : Math.min(60, n); }
+function showRange() {
+  const n = daysVal(), t = todayNaive(), first = t - (n - 1) * 24 * H, extra = first - 24 * H;
+  const lbl = ms => WD[new Date(ms).getUTCDay()] + " " + ymd(ms);
+  $("rangeHint").textContent = (n === 1 ? `Today only: ${lbl(t)}` : `From ${lbl(first)} to ${lbl(t)} (${n} days)`) +
+    `   + ${lbl(extra)} also loaded, so the first 06:00 row gets its full 07-06 window`;
+}
+$("days").addEventListener("input", showRange); showRange();
+
+/* ---------- workflow ---------- */
+function wfSay(m) {
+  $("wfStatus").textContent = m;
+  const li = document.createElement("li"); li.textContent = new Date().toLocaleTimeString() + "  " + m; $("wfLog").appendChild(li);
+  $("wfLog").scrollTop = 1e6;
+}
+function wfBar(p, cls) { $("wfBar").value = p; $("wfBar").className = cls || ""; $("wfPct").textContent = Math.round(p) + "%"; }
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const ICON = { success: "✔", failure: "✘", cancelled: "✘", skipped: "–", in_progress: "▶", queued: "○", pending: "○" };
+
+async function runWorkflow(records) {
+  $("wfPanel").classList.remove("hidden");
+  $("wfLog").innerHTML = ""; $("wfSteps").innerHTML = ""; $("wfRunLink").classList.add("hidden");
+  wfBar(3);
+  const started = Date.now();
+  wfSay(`Starting workflow (reading ${records} hourly records from each logger)...`);
+  let r = await ghApi(`/actions/workflows/${WF_FILE}/dispatches`, "POST", JSON.stringify({ ref: BRANCH, inputs: { records: String(records) } }));
+  if (r.status === 401 || r.status === 403) { token = ""; try { localStorage.removeItem("stationHourlyToken"); } catch (e) {}
+    throw new Error(`token rejected (HTTP ${r.status}) - it needs Actions: Read and write on ${REPO}`); }
+  if (r.status === 404) throw new Error(`workflow ${WF_FILE} not found in ${REPO} (or the token cannot see it)`);
+  if (r.status !== 204) throw new Error(`HTTP ${r.status} ${(await r.text()).slice(0, 120)}`);
+  for (let tries = 0; tries < 200; tries++) {
+    await wait(4000);
+    r = await ghApi(`/actions/workflows/${WF_FILE}/runs?event=workflow_dispatch&per_page=5`);
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const run = ((await r.json()).workflow_runs || []).find(x => new Date(x.created_at).getTime() >= started - 60000);
+    if (!run) { wfSay("Waiting for the run to start..."); wfBar(8); continue; }
+    $("wfRunLink").href = run.html_url; $("wfRunLink").classList.remove("hidden");
+    const j = await ghApi(`/actions/runs/${run.id}/jobs`).then(x => x.ok ? x.json() : { jobs: [] });
+    const steps = ((j.jobs || [])[0] || {}).steps || [];
+    const done = steps.filter(s => s.status === "completed").length;
+    $("wfSteps").innerHTML = steps.map(s => { const k = s.status === "completed" ? (s.conclusion || "success") : s.status;
+      return `<li class="st-${esc(k)}"><span class="ic">${ICON[k] || "○"}</span>${esc(s.name)}</li>`; }).join("");
+    wfBar(10 + (steps.length ? done / steps.length : 0) * 80);
+    if (run.status !== "completed") { wfSay("Workflow " + run.status.replace("_", " ") + "..."); continue; }
+    if (run.conclusion !== "success") throw new Error("workflow " + run.conclusion);
+    wfSay("Workflow finished."); wfBar(92);
+    return;
+  }
+  throw new Error("timed out waiting for the workflow");
+}
+
+/* ---------- load files from the repo ---------- */
+async function getFile(path) {
+  if (token) {
+    const r = await ghApi(`/contents/${path}?ref=${BRANCH}`, "GET", null, "application/vnd.github.raw");
+    if (r.status === 404) return null;
+    if (r.ok) return r.text();
+  }
+  const r = await fetch(`https://raw.githubusercontent.com/${REPO}/${BRANCH}/${path}?t=${Date.now()}`, { cache: "no-store" });
+  if (r.status === 404) return null;
+  if (!r.ok) throw new Error(`${path}: HTTP ${r.status}`);
+  return r.text();
+}
+
+/* ======================= PROCESSING (same rules as the .bat) ======================= */
+let R = null;   // results of the last run
+
+function parseHour(t) {
+  t = (t || "").trim();
+  let m = /^(\d{1,2}):/.exec(t); if (m) return +m[1];
+  if (/^\d+$/.test(t)) { const v = +t; return v >= 100 ? Math.floor(v / 100) : v; }
+  return null;
+}
+function parseRowTime(c) {
+  const ms = (c[COL.mon] || "").trim(), d = +c[COL.day], y0 = +c[COL.yr], h = parseHour(c[COL.time]);
+  const m = /^\d+$/.test(ms) ? +ms - 1 : MON_IX[ms.slice(0, 3).toLowerCase()];
+  if (m == null || isNaN(m) || !d || !y0 || h == null) return null;
+  return Date.UTC(y0 < 100 ? 2000 + y0 : y0, m, d, h);
+}
+
+function process(texts, status, excludeSet) {
+  const rows = [], exCount = {};
+  let bad = 0;
+  for (const text of texts) {
+    for (const ln of text.split(/\r?\n/)) {
+      if (!ln.trim()) continue;
+      const d = ln.includes("\t") ? "\t" : ",";
+      const c = ln.split(d).map(s => s.trim());
+      if (c[0] === "Stn") continue;                          // header line
+      const stn = c[0], up = stn.toUpperCase();
+      if (excludeSet.has(up)) { exCount[up] = (exCount[up] || 0) + 1; continue; }
+      while (c.length <= COL.RHMIN) c.push("");
+      const t = parseRowTime(c);
+      if (t == null) { bad++; }
+      rows.push({ stn, c, d, t, ok: t != null, isNew: false, mark: {},
+                  orig: INT_COLS.map(k => num(c[k]) !== null),
+                  hEmpty: blank(c[COL.WD]) && num(c[COL.WS]) !== null });
+    }
+  }
+  // the same station + hour can be in two files: keep the last one read
+  const seen = new Map();
+  for (let i = 0; i < rows.length; i++) if (rows[i].ok) seen.set(rows[i].stn + "|" + rows[i].t, i);
+  const uniq = rows.filter((r, i) => !r.ok || seen.get(r.stn + "|" + r.t) === i);
+  rows.length = 0; rows.push(...uniq);
+
+  /* ---- interpolation ---- */
+  let tMin = Infinity, tMax = -Infinity;
+  for (const r of rows) if (r.ok) { if (r.t < tMin) tMin = r.t; if (r.t > tMax) tMax = r.t; }
+  const nH = isFinite(tMin) ? Math.round((tMax - tMin) / H) + 1 : 0;
+  const byStn = new Map();
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i]; if (!r.ok) continue;
+    let m = byStn.get(r.stn); if (!m) { m = new Map(); byStn.set(r.stn, m); }
+    const hi = Math.round((r.t - tMin) / H);
+    if (!m.has(hi)) m.set(hi, i);
+  }
+  const interpEv = [], edgeEv = [], brokenEv = [];
+  let added = 0, interpCells = 0;
+  for (const [stn, m] of byStn) {
+    const tpl = rows[m.values().next().value];
+    for (const col of INT_COLS) {
+      const a = new Array(nH).fill(null);
+      for (const [hi, idx] of m) a[hi] = num(rows[idx].c[col]);
+      let h = 0;
+      while (h < nH) {
+        if (a[h] !== null) { h++; continue; }
+        const s0 = h; while (h < nH && a[h] === null) h++;
+        const e0 = h - 1, len = e0 - s0 + 1, iL = s0 - 1, iR = e0 + 1;
+        const ev = { stn, s: s0, e: e0, len, col };
+        if (len > MAX_GAP) { brokenEv.push(ev); continue; }
+        if (iL < 0 || iR >= nH) { edgeEv.push(ev); continue; }
+        const vL = a[iL], vR = a[iR];
+        for (let k = s0; k <= e0; k++) {
+          const fr = (k - iL) / (iR - iL);
+          let v;
+          if (col === COL.WD) { const dd = ((vR - vL + 540) % 360) - 180; v = (vL + fr * dd) % 360; if (v < 0) v += 360; }
+          else v = vL + fr * (vR - vL);
+          let idx = m.get(k);
+          if (idx === undefined) {          // whole hour missing: add a row
+            const t = tMin + k * H, dt = new Date(t), c = new Array(Math.max(tpl.c.length, COL.RHMIN + 1)).fill("");
+            c[0] = tpl.c[0]; c[1] = MONTHS[dt.getUTCMonth()]; c[2] = String(dt.getUTCDate()); c[3] = String(dt.getUTCFullYear());
+            c[4] = pad2(dt.getUTCHours()) + ":00";
+            rows.push({ stn, c, d: tpl.d, t, ok: true, isNew: true, mark: {}, orig: [false, false, false, false], hEmpty: false });
+            idx = rows.length - 1; m.set(k, idx); added++;
+          }
+          rows[idx].c[col] = v.toFixed(1);
+          rows[idx].mark[col] = "interp";
+          interpCells++;
+        }
+        interpEv.push(ev);
+      }
+    }
+  }
+
+  /* ---- per-row rules + flags ---- */
+  const calmList = [], fixes = [], pcpList = [], hList = [], extList = [];
+  let tFix = 0, rhFix = 0;
+  const when = r => r.ok ? fmtT(r.t) : `${r.c[3]}-${r.c[1]}-${r.c[2]} ${r.c[4]}`;
+  const key = r => r.stn + "|" + (r.ok ? r.t : 9e15);
+  for (const r of rows) {
+    const c = r.c;
+    // calm wind: I empty or < 0.5 -> H = 0
+    const ws = num(c[COL.WS]), wd = num(c[COL.WD]);
+    if ((blank(c[COL.WS]) || (ws !== null && ws < 0.5)) && wd !== 0) {
+      calmList.push({ k: key(r), msg: `${r.stn.padEnd(5)} ${when(r)}  wind speed (I) ${blank(c[COL.WS]) ? "(empty)" : c[COL.WS]}  ->  wind direction (H) ${blank(c[COL.WD]) ? "(empty)" : c[COL.WD]} -> 0` });
+      c[COL.WD] = "0"; r.mark[COL.WD] = "calm";
+    }
+    // rounding fix
+    for (const [vc, hc, lc, nm, hn, ln] of [[COL.T, COL.TMAX, COL.TMIN, "T", "max T (L)", "min T (M)"], [COL.RH, COL.RHMAX, COL.RHMIN, "RH", "max RH (N)", "min RH (O)"]]) {
+      const v = num(c[vc]); if (v === null) continue;
+      const hi = num(c[hc]), lo = num(c[lc]);
+      let to = null, lim = 0, why = "";
+      if (hi !== null && v > hi) { to = c[hc]; lim = hi; why = `above ${hn} = ${c[hc]}`; }
+      else if (lo !== null && v < lo) { to = c[lc]; lim = lo; why = `below ${ln} = ${c[lc]}`; }
+      if (to !== null) {
+        fixes.push({ k: key(r), big: Math.abs(v - lim) > BIG_FIX,
+          msg: `${r.stn.padEnd(5)} ${when(r)}  ${nm.padEnd(2)} ${c[vc]} -> ${to}   [${hn} = ${c[hc]}, ${ln} = ${c[lc]}]  value was ${why}` });
+        c[vc] = to; r.mark[vc] = "round";
+        if (nm === "T") tFix++; else rhFix++;
+      }
+    }
+    // extreme values
+    const tv = num(c[COL.T]), rv = num(c[COL.RH]), sv = num(c[COL.WS]);
+    if (tv !== null && (tv < T_LOW || tv > T_HIGH)) extList.push({ k: key(r), red: true, msg: `${r.stn.padEnd(5)} ${when(r)}  temperature (F) ${c[COL.T]}   outside ${T_LOW} to ${T_HIGH}` });
+    if (rv !== null && (rv < RH_LOW || rv > RH_HIGH)) extList.push({ k: key(r), red: true, msg: `${r.stn.padEnd(5)} ${when(r)}  RH (G) ${c[COL.RH]}   outside ${RH_LOW} to ${RH_HIGH}` });
+    if (sv !== null && sv > WS_AMBER) extList.push({ k: key(r), red: sv > WS_RED, msg: `${r.stn.padEnd(5)} ${when(r)}  wind speed (I) ${c[COL.WS]}` });
+    // precip
+    const pv = num(c[COL.PCP]);
+    if (pv !== null && pv >= PCP_AMBER) pcpList.push({ k: key(r), red: pv >= PCP_RED, msg: `${r.stn.padEnd(5)} ${when(r)}  precip (K) ${c[COL.PCP]} mm` });
+    // empty wind direction with a valid speed (as received)
+    if (r.hEmpty) hList.push({ k: key(r), msg: `${r.stn.padEnd(5)} ${when(r)}  wind speed (I) ${c[COL.WS]}, wind direction (H) empty -> ${blank(c[COL.WD]) ? "still empty" : "now " + c[COL.WD] + " (filled by interpolation / calm rule)"}` });
+  }
+
+  /* ---- daily max/min on the 06:00 row, empty cells only ---- */
+  const winKey = r => { const wd = r.t - (new Date(r.t).getUTCHours() < DAY_START_HOUR ? 24 * H : 0); return r.stn + "|" + ymd(wd); };
+  const wins = new Map();
+  for (const r of rows) {
+    if (!r.ok) continue;
+    const k = winKey(r); let w = wins.get(k); if (!w) { w = { T: [], R: [], hrs: new Set() }; wins.set(k, w); }
+    const t = num(r.c[COL.T]), h = num(r.c[COL.RH]);
+    if (t !== null) w.T.push(t); if (h !== null) w.R.push(h);
+    w.hrs.add(new Date(r.t).getUTCHours());
+  }
+  const fillList = []; let sixRows = 0, tCells = 0, rhCells = 0, partial = 0, unfinished = 0;
+  const now = nowNaive();
+  for (const r of rows) {
+    if (!r.ok || new Date(r.t).getUTCHours() !== DAY_START_HOUR - 1) continue;
+    sixRows++;
+    if (r.t > now) { unfinished++; continue; }
+    const w = wins.get(winKey(r)); if (!w) continue;
+    const isPartial = w.hrs.size < 24; if (isPartial) partial++;
+    let txt = "", n = 0;
+    for (const [vals, mx, mn, a, b, isT] of [[w.T, COL.TMAX, COL.TMIN, "maxT(L)", "minT(M)", true], [w.R, COL.RHMAX, COL.RHMIN, "maxRH(N)", "minRH(O)", false]]) {
+      if (!vals.length) continue;
+      const hi = Math.max(...vals), lo = Math.min(...vals);
+      if (blank(r.c[mx])) { r.c[mx] = String(hi); r.mark[mx] = "fill"; txt += `  ${a} ${hi}`; n++; isT ? tCells++ : rhCells++; }
+      if (blank(r.c[mn])) { r.c[mn] = String(lo); r.mark[mn] = "fill"; txt += `  ${b} ${lo}`; n++; isT ? tCells++ : rhCells++; }
+    }
+    if (n) fillList.push({ k: key(r), partial: isPartial, msg: `${r.stn.padEnd(5)} ${fmtT(r.t)}  ${String(w.hrs.size).padStart(2)} hrs${txt}` });
+  }
+
+  /* ---- sort by station then date + hour ---- */
+  rows.sort((a, b) => a.stn < b.stn ? -1 : a.stn > b.stn ? 1 : (a.ok ? a.t : 9e15) - (b.ok ? b.t : 9e15));
+
+  return { rows, tMin, tMax, nH, byStn, interpEv, edgeEv, brokenEv, added, interpCells, calmList, fixes, tFix, rhFix,
+           pcpList, hList, extList, fillList, sixRows, tCells, rhCells, partial, unfinished, bad, exCount, excludeSet, status };
+}
+
+/* ======================= RENDER ======================= */
+function cellState(r) {
+  if (!r) return "no";
+  let have = 0, filled = 0;
+  INT_COLS.forEach((k, i) => { if (r.orig[i]) have++; else if (num(r.c[k]) !== null && r.mark[k] === "interp") filled++; });
+  if (have === 4) return "ok";
+  if (have + filled === 4) return "in";
+  if (have + filled === 0) return "no";
+  return "pa";
+}
+
+let grid = null, selStn = null, selH = -1;
+function drawTimeline() {
+  const box = $("availBox");
+  if (!R || !R.nH) { box.innerHTML = '<div class="c-mute">No data in the chosen days.</div>'; return; }
+  const ids = new Set([...R.byStn.keys()].map(s => s));
+  if (R.status && R.status.stations) for (const id of Object.keys(R.status.stations)) if (!R.excludeSet.has(id.toUpperCase())) ids.add(id);
+  const list = [...ids].sort();
+  // map station -> hour index -> row
+  const at = new Map();
+  for (const r of R.rows) if (r.ok) { let m = at.get(r.stn); if (!m) { m = new Map(); at.set(r.stn, m); } m.set(Math.round((r.t - R.tMin) / H), r); }
+  const nT = R.nH, nS = list.length, mL = 52, mR = 8, RHt = 11, SH = 70;
+  const W = Math.max(480, box.clientWidth - 4), cw = (W - mL - mR) / nT, Ht = nS * RHt;
+  const counts = new Array(nT).fill(0);
+  let g = "", top = "";
+  list.forEach((id, row) => {
+    const m = at.get(id) || new Map();
+    for (let i = 0; i < nT; i++) {
+      const st = cellState(m.get(i));
+      if (st === "ok" || st === "in") counts[i]++;
+      g += `<rect class="av-${st}" x="${(mL + i * cw + 0.5).toFixed(1)}" y="${row * RHt + 0.5}" width="${Math.max(0.5, cw - 1).toFixed(1)}" height="${RHt - 1}"/>`;
+    }
+    g += `<text class="ch-text" x="${mL - 5}" y="${row * RHt + RHt - 2}" text-anchor="end" style="font-size:9px">${esc(id)}</text>`;
+  });
+  top += `<rect class="ch-frame" x="${mL}" y="4" width="${W - mL - mR}" height="38"/>`;
+  top += `<text class="ch-text" x="${mL - 5}" y="14" text-anchor="end">${nS}</text><text class="ch-text" x="${mL - 5}" y="42" text-anchor="end">0</text>`;
+  let prevDay = null, lastLbl = -1e9;
+  for (let i = 0; i < nT; i++) {
+    const t = R.tMin + i * H, d = new Date(t), day = ymd(t), x = mL + i * cw;
+    if (day !== prevDay) {
+      top += `<line class="ch-major" x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="4" y2="${SH}"/>`;
+      if (x - lastLbl >= 48) { top += `<text class="ch-text" x="${(x + 2).toFixed(1)}" y="${SH - 4}">${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}</text>`; lastLbl = x; }
+      g += `<line class="ch-major" x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="0" y2="${Ht}"/>`;
+      prevDay = day;
+    }
+    if (cw >= 18) top += `<text class="ch-text" x="${(x + cw / 2).toFixed(1)}" y="${SH - 18}" text-anchor="middle">${pad2(d.getUTCHours())}</text>`;
+    const bh = nS ? counts[i] / nS * 38 : 0;
+    top += `<rect class="av-ok" x="${(x + 0.5).toFixed(1)}" y="${(42 - bh).toFixed(1)}" width="${Math.max(0.5, cw - 1).toFixed(1)}" height="${bh.toFixed(1)}"/>`;
+  }
+  box.innerHTML = `<svg id="avTop" width="${W}" height="${SH}" viewBox="0 0 ${W} ${SH}">${top}</svg>` +
+    `<div class="availgrid"><svg id="avGrid" width="${W}" height="${Ht}" viewBox="0 0 ${W} ${Ht}">${g}` +
+    `<rect id="avSelRow" class="av-sel" x="${mL}" width="${W - mL - mR}" height="${RHt}" style="display:none"/>` +
+    `<rect id="avSelCol" class="av-sel" y="0" width="${cw.toFixed(1)}" height="${Ht}" style="display:none"/></svg></div>` +
+    `<div class="ch-tip hidden" id="avTip"></div>`;
+  $("availCount").textContent = `Latest hour ${fmtT(R.tMax)}: ${counts[nT - 1]} of ${nS} stations with data`;
+  grid = { list, at, mL, cw, RHt, nT, W };
+
+  const tip = $("avTip"), gsvg = $("avGrid"), tsvg = $("avTop");
+  const pos = (e, svg) => { const b = svg.getBoundingClientRect(); return { x: (e.clientX - b.left) * (W / b.width), y: e.clientY - b.top }; };
+  const colOf = x => { const c = Math.floor((x - mL) / cw); return c >= 0 && c < nT ? c : -1; };
+  const showTip = (e, html) => { const b = box.getBoundingClientRect(); let left = e.clientX - b.left + 14;
+    tip.innerHTML = html; tip.classList.remove("hidden"); if (left > box.clientWidth - 250) left -= 264;
+    tip.style.left = Math.max(0, left) + "px"; tip.style.top = (e.clientY - b.top + 14) + "px"; };
+  const hide = () => tip.classList.add("hidden");
+  const label = { ok: "All values received", in: "Missing values interpolated", pa: "Some values missing", no: "No values" };
+  gsvg.addEventListener("mousemove", e => {
+    const p = pos(e, gsvg), c = colOf(p.x), row = Math.floor(p.y / RHt);
+    if (c < 0 || row < 0 || row >= list.length) return hide();
+    const id = list[row], r = (at.get(id) || new Map()).get(c), st = cellState(r);
+    const name = R.status?.stations?.[id]?.name || "";
+    let vals = "";
+    if (r) vals = `<br>T ${r.c[COL.T] || "-"} &nbsp;RH ${r.c[COL.RH] || "-"} &nbsp;Dir ${r.c[COL.WD] || "-"} &nbsp;Spd ${r.c[COL.WS] || "-"}`;
+    showTip(e, `<b>${esc(id)}</b> ${esc(name)}<br>${fmtT(R.tMin + c * H)}<br>${label[st]}${vals}`);
+  });
+  gsvg.addEventListener("mouseleave", hide);
+  gsvg.addEventListener("click", e => {
+    const p = pos(e, gsvg), c = colOf(p.x), row = Math.floor(p.y / RHt);
+    if (c < 0 || row < 0 || row >= list.length) return;
+    selStn = list[row]; selH = c; updateSel(); drawDetail();
+  });
+  tsvg.addEventListener("mousemove", e => { const c = colOf(pos(e, tsvg).x); if (c < 0) return hide();
+    showTip(e, `<b>${fmtT(R.tMin + c * H)}</b><br>${counts[c]} of ${nS} stations with data`); });
+  tsvg.addEventListener("mouseleave", hide);
+  updateSel();
+}
+function updateSel() {
+  if (!grid) return;
+  const r = $("avSelRow"), c = $("avSelCol"), row = grid.list.indexOf(selStn);
+  if (row < 0) { r.style.display = c.style.display = "none"; return; }
+  r.style.display = ""; r.setAttribute("y", row * grid.RHt);
+  c.style.display = ""; c.setAttribute("x", (grid.mL + selH * grid.cw).toFixed(1));
+}
+
+function drawDetail() {
+  if (!selStn) return;
+  const m = grid.at.get(selStn) || new Map();
+  const st = R.status?.stations?.[selStn];
+  $("detailPanel").classList.remove("hidden");
+  $("detailTitle").innerHTML = `${esc(selStn)} ${esc(st?.name || "")} <span class="count">` +
+    (st ? (st.ok ? `logger answered: ${st.records} records, ${esc(st.first)} -> ${esc(st.last)}` : `<span class="c-red">logger did not answer: ${esc(st.error)}</span>`) : "") +
+    (st && st.missingFields && st.missingFields.length ? ` &nbsp;<span class="c-amb">fields not in this logger's table: ${esc(st.missingFields.join(", "))}</span>` : "") + "</span>";
+  const hdr = ["Time", "F T", "G RH", "H Dir", "I Spd", "J Gust", "K Precip", "L maxT", "M minT", "N maxRH", "O minRH"];
+  let html = "<tr>" + hdr.map((h, i) => `<th class="${i ? "" : "l"}">${h}</th>`).join("") + "</tr>";
+  for (let i = R.nH - 1; i >= 0; i--) {
+    const r = m.get(i), t = R.tMin + i * H;
+    html += `<tr class="${i === selH ? "sel" : ""} ${r && r.isNew ? "newrow" : ""}" id="dr${i}"><td class="l">${fmtT(t)}</td>`;
+    for (let k = COL.T; k <= COL.RHMIN; k++) {
+      const v = r ? r.c[k] : "", mk = r ? r.mark[k] : null;
+      const cls = mk ? "m-" + mk : (INT_COLS.includes(k) && blank(v) ? "m-miss" : "");
+      html += `<td class="${cls}">${esc(v)}</td>`;
+    }
+    html += "</tr>";
+  }
+  $("detailTbl").innerHTML = html;
+  const sel = $("dr" + selH); if (sel) sel.scrollIntoView({ block: "nearest" });
+}
+
+function drawCards() {
+  const S = R.status?.stations || {};
+  const called = Object.keys(S).filter(id => !R.excludeSet.has(id.toUpperCase()));
+  const answered = called.filter(id => S[id].ok).length;
+  const brokenStns = new Set(R.brokenEv.map(e => e.stn)).size;
+  const card = (cls, n, l) => `<div class="card ${cls}"><div class="n">${n}</div><div class="l">${l}</div></div>`;
+  $("cards").innerHTML =
+    card(answered === called.length ? "ok" : "am", `${answered} / ${called.length}`, "loggers answered (last fetch)") +
+    card("ok", R.byStn.size, "stations with data") +
+    card("in", R.interpCells, `cells interpolated (${R.added} hours added)`) +
+    card(brokenStns ? "no" : "ok", brokenStns, `suspected broken (> ${MAX_GAP} h missing)`) +
+    card(R.fixes.length ? "am" : "ok", R.fixes.length, "rounding fixes") +
+    card(R.extList.length + R.pcpList.length ? "no" : "ok", R.extList.length + R.pcpList.length, "extreme / heavy precip flags") +
+    card("", R.rows.length.toLocaleString(), "rows in master.csv");
+}
+
+function groupGaps(evs) {
+  const g = new Map();
+  for (const e of evs) { const k = `${e.stn}|${String(e.s).padStart(6, "0")}|${e.e}`; if (!g.has(k)) g.set(k, { ...e, cols: [] }); g.get(k).cols.push(COL_NAME[e.col]); }
+  return [...g.keys()].sort().map(k => g.get(k));
+}
+const gapLine = x => `${x.stn.padEnd(5)} ${fmtT(R.tMin + x.s * H)} -> ${fmtT(R.tMin + x.e * H)}  ${String(x.len).padStart(3)} h   ${x.cols.join(", ")}`;
+const byK = (a, b) => a.k < b.k ? -1 : a.k > b.k ? 1 : 0;
+
+function drawReport() {
+  const sec = (title, cls, lines, open, note) =>
+    `<details class="rep" ${open ? "open" : ""}><summary class="${cls}">${title}</summary>` +
+    (note ? `<div class="c-mute" style="font-size:12px;margin-top:4px">${note}</div>` : "") +
+    (lines.length ? `<pre>${lines.join("\n")}</pre>` : "") + "</details>";
+  const span = (cls, t) => `<span class="${cls}">${esc(t)}</span>`;
+  const S = R.status?.stations || {};
+  const down = Object.values(S).filter(s => !s.ok && !R.excludeSet.has(s.id.toUpperCase())).sort((a, b) => a.id < b.id ? -1 : 1);
+  const partialF = Object.values(S).filter(s => s.ok && s.missingFields && s.missingFields.length);
+  const ig = groupGaps(R.interpEv), eg = groupGaps(R.edgeEv), bg = groupGaps(R.brokenEv);
+  const bStns = [...new Set(bg.map(x => x.stn))];
+  let h = "";
+  h += `<div class="c-mute" style="font-size:12px">Last fetch: ${esc(R.status?.fetched_at || "-")} (UTC) &nbsp;|&nbsp; data checked ${fmtT(R.tMin)} -> ${fmtT(R.tMax)}</div>`;
+  h += sec(`LOGGERS NOT ANSWERING: ${down.length}`, "c-red", down.map(s => span("c-red", `${s.id.padEnd(5)} ${s.name.padEnd(28)} ${s.error}`)), down.length > 0);
+  if (partialF.length) h += sec(`LOGGERS MISSING SOME FIELDS: ${partialF.length}`, "c-amb", partialF.map(s => span("c-amb", `${s.id.padEnd(5)} ${s.missingFields.join(", ")}`)), false);
+  h += sec(`06:00 MAX/MIN FILLED: ${R.fillList.length} rows (${R.tCells} T cells, ${R.rhCells} RH cells)`, "", R.fillList.sort(byK).map(x => span(x.partial ? "c-mag" : "", x.msg + (x.partial ? "   <- partial" : ""))), false,
+    `Window = 07:00 day before -> this 06:00. Only empty L/M/N/O cells are filled. 06:00 rows: ${R.sixRows}, partial windows: ${R.partial}, unfinished (not filled): ${R.unfinished}.`);
+  h += sec(`CALM WIND: ${R.calmList.length} rows`, "", R.calmList.sort(byK).map(x => esc(x.msg)), false, "Wind speed I empty or < 0.5, so wind direction H set to 0.");
+  h += sec(`ROUNDING ISSUES FIXED: ${R.fixes.length} (T: ${R.tFix}, RH: ${R.rhFix})`, R.fixes.length ? "c-amb" : "", R.fixes.sort(byK).map(x => span(x.big ? "c-mag" : "", x.msg + (x.big ? `   <- off by more than ${BIG_FIX}, check` : ""))), false,
+    "An hourly value (F = T, G = RH) was outside the max/min on its own row, so it was set to that limit.");
+  const ex = [...R.excludeSet].sort();
+  h += sec(`STATIONS SCREENED OUT: ${ex.length ? ex.length : "none"}`, "", ex.map(s => R.exCount[s] ? `${s.padEnd(5)} ${R.exCount[s]} rows removed` : span("c-mag", `${s.padEnd(5)} not found in the data - check the spelling`)), false);
+  h += `<div style="margin-top:10px;font-weight:700">PERFORMANCE REPORT</div>`;
+  h += sec(`MISSING HOURS INTERPOLATED (gaps of ${MAX_GAP} h or less): ${ig.length} gaps, ${R.interpCells} cells, ${R.added} rows added`, "", ig.map(x => esc(gapLine(x))), false,
+    "Straight line between the hours either side (wind direction the short way round the compass).");
+  h += sec(`MISSING, NOT INTERPOLATED (${MAX_GAP} h or less, at the start/end of the data): ${eg.length} gaps`, "", eg.map(x => esc(gapLine(x))), false,
+    "No value on one side to interpolate from - often just the latest hour not reported yet.");
+  h += sec(`SUSPECTED BROKEN STATIONS (more than ${MAX_GAP} h missing): ${bStns.length} station(s)`, bStns.length ? "c-red" : "", bg.map(x => span("c-red", gapLine(x))), bStns.length > 0);
+  h += sec(`HEAVY PRECIP (K): ${R.pcpList.length} rows (amber >= ${PCP_AMBER} mm, red >= ${PCP_RED} mm)`, R.pcpList.length ? "c-amb" : "", R.pcpList.sort(byK).map(x => span(x.red ? "c-red" : "c-amb", x.msg + (x.red ? "   RED" : "   AMBER"))), R.pcpList.length > 0);
+  h += sec(`EXTREME VALUES: ${R.extList.length} rows`, R.extList.length ? "c-red" : "", R.extList.sort(byK).map(x => span(x.red ? "c-red" : "c-amb", x.msg + (x.red ? "   RED" : "   AMBER"))), R.extList.length > 0,
+    `T < ${T_LOW} or > ${T_HIGH}, RH < ${RH_LOW} or > ${RH_HIGH}: red; wind speed > ${WS_AMBER}: amber, > ${WS_RED}: red.`);
+  h += sec(`EMPTY WIND DIRECTION (H) WITH VALID WIND SPEED (I): ${R.hList.length} rows`, R.hList.length ? "c-amb" : "", R.hList.sort(byK).map(x => span("c-amb", x.msg)), R.hList.length > 0);
+  $("report").innerHTML = h;
+}
+
+/* ---------- export ---------- */
+$("exportBtn").addEventListener("click", () => {
+  if (!R) return;
+  const out = R.rows.map(r => r.c.join(",")).join("\r\n") + "\r\n";
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([out], { type: "text/csv" }));
+  a.download = "master.csv"; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+});
+
+/* ---------- main flow ---------- */
+async function loadAndProcess() {
+  wfSayMaybe("Loading data from GitHub...");
+  const stTxt = await getFile("data/status.json");
+  const status = stTxt ? JSON.parse(stTxt) : null;
+  const n = daysVal(), t0 = todayNaive();
+  const want = []; for (let i = n; i >= 0; i--) want.push(ymd(t0 - i * 24 * H));
+  const have = status && status.days ? new Set(status.days) : null;
+  const texts = [];
+  for (const d of want) {
+    if (have && !have.has(d)) continue;
+    const t = await getFile(`data/${d}.csv`);
+    if (t) texts.push(t);
+  }
+  const ex = new Set($("exclude").value.split(/[\s,;]+/).map(s => s.trim().toUpperCase()).filter(Boolean));
+  R = process(texts, status, ex);
+  $("out").classList.remove("hidden");
+  $("exportBtn").disabled = R.rows.length === 0;
+  drawCards(); drawTimeline(); drawReport();
+  if (selStn) drawDetail();
+  wfSayMaybe(`Loaded ${texts.length} day file(s), ${R.rows.length.toLocaleString()} rows.`);
+}
+function wfSayMaybe(m) { if (!$("wfPanel").classList.contains("hidden")) wfSay(m); }
+
+async function go(fetchFirst) {
+  $("goBtn").disabled = $("procBtn").disabled = true;
+  try {
+    if (fetchFirst) {
+      if (!token && !askToken()) throw new Error("no token given - nothing was fetched");
+      await runWorkflow(Math.min(1000, (daysVal() + 1) * 24 + 6));
+    }
+    await loadAndProcess();
+    if (fetchFirst) { wfBar(100, "ok"); wfSay("Done."); }
+  } catch (e) {
+    $("wfPanel").classList.remove("hidden");
+    wfBar($("wfBar").value, "fail"); wfSay("Failed: " + e.message);
+  } finally {
+    $("goBtn").disabled = $("procBtn").disabled = false;
+  }
+}
+$("goBtn").addEventListener("click", () => go(true));
+$("procBtn").addEventListener("click", () => go(false));
+let rt; window.addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => { if (R) drawTimeline(); }, 200); });
+
+// expose for testing
+window.__sh = { process, cellState };
+})();
+</script>
+</body>
+</html>
