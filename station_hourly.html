@@ -409,9 +409,8 @@ function process(texts, status, excludeSet) {
       if (t != null) { if (t < src.first) src.first = t; if (t > src.last) src.last = t; }
       rows.push({ stn, c, d, t, ok: t != null, isNew: false, mark: {}, grp: src.kind === "github" ? "github" : "drop:" + src.name,
                   // wind direction counts as received when wind speed is 0 (it is blank on purpose then)
-                  // wind direction counts as received when wind speed is calm (< 0.5): it is blanked on purpose then
-                  orig: INT_COLS.map(k => num(c[k]) !== null || (k === COL.WD && num(c[COL.WS]) !== null && num(c[COL.WS]) < 0.5)),
-                  hEmpty: blank(c[COL.WD]) && num(c[COL.WS]) !== null && num(c[COL.WS]) >= 0.5 });
+                  orig: INT_COLS.map(k => num(c[k]) !== null),
+                  hEmpty: blank(c[COL.WD]) && num(c[COL.WS]) !== null });
     }
   }
   // the same station + hour can be in two files: keep the last one read
@@ -462,8 +461,7 @@ function process(texts, status, excludeSet) {
     const hS = Math.max(0, Math.round((sA - tMin) / H)), hE = Math.min(nH - 1, Math.round((sB - tMin) / H));
     for (const col of INT_COLS) {
       const a = new Array(nH).fill(null);
-      // calm hours (wind speed 0) are not "missing wind direction": mark them "C" so they are not interpolated or counted as gaps
-      for (const [hi, idx] of m) { const w = num(rows[idx].c[COL.WS]); a[hi] = col === COL.WD && w !== null && w < 0.5 ? "C" : num(rows[idx].c[col]); }
+      for (const [hi, idx] of m) a[hi] = num(rows[idx].c[col]);
       let h = hS;
       while (h <= hE) {
         if (a[h] !== null) { h++; continue; }
@@ -473,7 +471,6 @@ function process(texts, status, excludeSet) {
         if (len > MAX_GAP) { brokenEv.push(ev); continue; }
         if (iL < hS || iR > hE) { edgeEv.push(ev); continue; }
         const vL = a[iL], vR = a[iR];
-        if (vL === "C" || vR === "C") { edgeEv.push(ev); continue; }   // next to a calm hour: no direction to interpolate from
         for (let k = s0; k <= e0; k++) {
           const fr = (k - iL) / (iR - iL);
           let v;
@@ -516,17 +513,11 @@ function process(texts, status, excludeSet) {
   const key = r => r.stn + "|" + (r.ok ? r.t : 9e15);
   for (const r of rows) {
     const c = r.c;
-    // calm wind: I < 0.5 -> I = 0 and H blank;  I empty -> H blank
+    // calm wind: 0 < I < 0.5 -> I = 0 (wind direction is kept)
     const ws = num(c[COL.WS]);
-    if (ws !== null && ws < 0.5) {
-      if (ws !== 0 || !blank(c[COL.WD])) {
-        calmList.push({ k: key(r), msg: `${r.stn.padEnd(5)} ${when(r)}  wind speed (I) ${c[COL.WS]} -> 0.0,  wind direction (H) ${blank(c[COL.WD]) ? "(empty)" : c[COL.WD]} -> blank` });
-        if (ws !== 0) { c[COL.WS] = "0.0"; r.mark[COL.WS] = "calm"; }
-        c[COL.WD] = ""; r.mark[COL.WD] = "calm";
-      }
-    } else if (blank(c[COL.WS]) && !blank(c[COL.WD])) {
-      calmList.push({ k: key(r), msg: `${r.stn.padEnd(5)} ${when(r)}  wind speed (I) (empty)  ->  wind direction (H) ${c[COL.WD]} -> blank` });
-      c[COL.WD] = ""; r.mark[COL.WD] = "calm";
+    if (ws !== null && ws > 0 && ws < 0.5) {
+      calmList.push({ k: key(r), msg: `${r.stn.padEnd(5)} ${when(r)}  wind speed (I) ${c[COL.WS]} -> 0.0  (wind direction ${blank(c[COL.WD]) ? "empty" : c[COL.WD]} kept)` });
+      c[COL.WS] = "0.0"; r.mark[COL.WS] = "calm";
     }
     // rounding fix
     for (const [vc, hc, lc, nm, hn, ln] of [[COL.T, COL.TMAX, COL.TMIN, "T", "max T (L)", "min T (M)"], [COL.RH, COL.RHMAX, COL.RHMIN, "RH", "max RH (N)", "min RH (O)"]]) {
@@ -564,7 +555,7 @@ function process(texts, status, excludeSet) {
   const byKey = new Map(ordered.map(r => [r.stn + "|" + r.t, r]));
   for (const r of ordered) {
     const c = r.c, ws = num(c[COL.WS]);
-    if (ws === null || ws < 0.5 || !blank(c[COL.WD])) continue;
+    if (ws === null || !blank(c[COL.WD])) continue;
     if (ws < DIR_FILL_SPEED) {
       c[COL.WD] = "0"; r.mark[COL.WD] = "dirfill";
       dirList.push({ k: key(r), msg: `${r.stn.padEnd(5)} ${fmtT(r.t)}  wind speed ${c[COL.WS]} (< ${DIR_FILL_SPEED}), no direction -> 0` });
@@ -848,7 +839,7 @@ function drawReport() {
   if (partialF.length) h += sec(`LOGGERS MISSING SOME FIELDS: ${partialF.length}`, "c-amb", partialF.map(s => span("c-amb", `${s.id.padEnd(5)} ${s.missingFields.join(", ")}`)), false);
   h += sec(`06:00 MAX/MIN FILLED: ${R.fillList.length} rows (${R.tCells} T cells, ${R.rhCells} RH cells)`, "", R.fillList.sort(byK).map(x => span(x.partial ? "c-mag" : "", x.msg + (x.partial ? "   <- partial" : ""))), false,
     `Window = 07:00 day before -> this 06:00. Only empty L/M/N/O cells are filled. 06:00 rows: ${R.sixRows}, partial windows: ${R.partial}, unfinished (not filled): ${R.unfinished}.`);
-  h += sec(`CALM WIND: ${R.calmList.length} rows`, "", R.calmList.sort(byK).map(x => esc(x.msg)), false, "Wind speed I below 0.5: I set to 0 and wind direction H blanked. Wind speed I empty: H blanked.");
+  h += sec(`CALM WIND: ${R.calmList.length} rows`, "", R.calmList.sort(byK).map(x => esc(x.msg)), false, "Wind speed I below 0.5 is set to 0. Wind direction H is kept.");
   const dNo = R.dirList.filter(x => x.noPrev).length;
   h += sec(`WIND DIRECTION FILLED (wind speed but no direction): ${R.dirList.length - dNo} rows${dNo ? `, ${dNo} left blank` : ""}`, dNo ? "c-amb" : "",
     R.dirList.slice().sort(byK).map(x => span(x.noPrev ? "c-amb" : "", x.msg)), false,
