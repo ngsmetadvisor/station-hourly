@@ -268,16 +268,36 @@ def main():
     with ThreadPoolExecutor(max_workers=WORKERS) as ex:
         results = list(ex.map(fetch, stations))
 
-    # merge new records into the daily files (newer values replace older ones)
+    # merge new records into the daily files.
+    # - a station that did not answer brings no rows, so its saved rows are left exactly as they were
+    # - for a row that is fetched again, a new value replaces the old one, but an EMPTY new value never
+    #   replaces a saved value (a logger that comes back with blanks cannot wipe good data)
     by_day = {}
     for rec, rows in results:
         for t, row in rows.items():
             by_day.setdefault(t.date(), {})[(row[0], row[4])] = row
+    kept_cells = 0
     for d, new in sorted(by_day.items()):
         cur = read_day(d)
-        cur.update(new)
+        for k, row in new.items():
+            old_row = cur.get(k)
+            if old_row:
+                merged_row = []
+                for i in range(max(len(row), len(old_row))):
+                    nv = row[i] if i < len(row) else ""
+                    ov = old_row[i] if i < len(old_row) else ""
+                    if nv.strip() == "" and ov.strip() != "":
+                        merged_row.append(ov)
+                        kept_cells += 1
+                    else:
+                        merged_row.append(nv)
+                cur[k] = merged_row
+            else:
+                cur[k] = row
         write_day(d, cur)
         print("  %s: %d new/updated rows, %d total" % (d, len(new), len(cur)))
+    if kept_cells:
+        print("  %d saved values kept where the logger now returned blanks" % kept_cells)
 
     # drop old files, list what is kept
     cutoff = datetime.now(timezone.utc).date() - timedelta(days=KEEP_DAYS)
@@ -306,6 +326,9 @@ def main():
         if rec.get("skipped") and prev and prev.get("ok"):
             merged[rec["id"]] = prev          # BGAN station skipped this time: keep its last successful fetch
         else:
+            if not rec.get("ok") and prev:
+                # did not answer this time: its saved data is untouched; remember how far that data goes
+                rec["lastGood"] = prev.get("last") if prev.get("ok") else prev.get("lastGood", "")
             merged[rec["id"]] = rec
     status = {
         "fetched_at": old.get("fetched_at", "") if ONLY_BGAN and old.get("fetched_at") else datetime.now(timezone.utc).isoformat(timespec="seconds"),
@@ -316,6 +339,7 @@ def main():
         "fieldMap": {c: names for c, _, names in FIELD_MAP},
         "days": days,
         "stations": merged,
+        "keptCells": kept_cells,
     }
     with open(os.path.join(DATA_DIR, "status.json"), "w", encoding="utf-8") as f:
         json.dump(status, f, indent=1)
