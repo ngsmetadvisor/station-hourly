@@ -63,6 +63,14 @@
   .av-nf { fill: #eef0f3; stroke: #c9ced6; stroke-width: .6; stroke-dasharray: 2 1.5; }
   .av-ip { fill: #fff; stroke: #9aa3b2; stroke-width: .6; }
   .av-bz { fill: var(--no); }
+  .av-sn { fill: var(--ok); fill-opacity: .32; }
+  .av-ns { fill: #f6f7f9; }
+  .wgetprog { display: flex; align-items: center; gap: 10px; margin-top: 8px; font-size: 13px; }
+  .wgetprog progress { width: 260px; height: 14px; }
+  .wgetprog.ok #wgetTxt { color: var(--ok); } .wgetprog.fail #wgetTxt { color: var(--no); }
+  .rules { margin-top: 10px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 8px; background: #fff; font-size: 13px; }
+  .rules ol { margin: 6px 0 6px 20px; padding: 0; } .rules li { margin: 5px 0; line-height: 1.4; }
+  .rules .rn { font-weight: 700; } .rules .rx { color: var(--mute); font-size: 12px; }
   .av-sel { fill: none; stroke: var(--ink); stroke-width: 1.5; }
   .ch-text { fill: var(--ink); font-size: 10px; }
   .ch-major { stroke: #9aa3b2; stroke-width: 1; }
@@ -155,12 +163,14 @@
           </label>
           <button class="btn wgetbtn" id="wgetBtn" title="Download the ACIS hourly FIRES files (same as the .bat) through acis_fetch.php on orangecore.net. The files are kept on the server: finished days are never downloaded again, today is downloaded again after 5 minutes. Opening the page loads the kept files without calling ACIS">Fetch Wget</button>
         </div>
+        <div class="wgetprog hidden" id="wgetProg"><progress id="wgetBar" max="100" value="0"></progress><span id="wgetTxt"></span></div>
       </div>
       <div class="grp">
         <div class="gl">2. Load / check again (no fetch)</div>
         <div class="controls">
           <button class="btn" id="ghBtn" title="Don't call the stations again - load the station IP data from the last fetch (saved on GitHub) and check it. Done automatically when the page opens">Load saved data from IP</button>
           <button class="btn" id="procBtn" title="Run the checks again on the data you last used (GitHub or dropped files), e.g. after changing the days or stations to remove">Re-process (no new fetch)</button>
+          <button class="btn" id="rulesBtn" title="Show every automatic correction and flag, in the order they are applied">Correction rules</button>
           <button class="btn danger" id="clearAllBtn" title="Clear everything loaded on this page: fetched/GitHub data, dropped files, timeline and report (nothing on GitHub is deleted)">Clear all data</button>
         </div>
       </div>
@@ -185,6 +195,7 @@
       <button class="btn" id="bganReset" title="Put the list back to the default">Reset list</button>
     </div>
   </details>
+  <div class="rules hidden" id="rulesBox"></div>
   <div class="pills" id="srcPills"></div>
   <div class="hint" id="wgetHint"></div>
   <div class="hint" id="failHint"></div>
@@ -222,7 +233,9 @@
     <h2>Data availability timeline <span class="count" id="availCount"></span></h2>
     <div class="availbox" id="availBox"></div>
     <div class="legend">
-      <span><span class="swc" style="background:var(--ok)"></span>All values received (F, G, H, I)</span>
+      <span><span class="swc" style="background:var(--ok)"></span>All values received (F, G, H, I) - loaded now</span>
+      <span><span class="swc" style="background:rgba(31,157,85,.32)"></span>Seen before (saved log, any computer) - not in the data loaded now</span>
+      <span><span class="swc" style="background:#f6f7f9;outline:1px solid #dde1e7"></span>Never seen (station list, no data)</span>
       <span><span class="swc" style="background:var(--interp)"></span>Missing values filled by interpolation</span>
       <span><span class="swc" style="background:var(--part)"></span>Some values still missing</span>
       <span><span class="swc" style="background:rgba(211,58,47,.3)"></span>No values</span>
@@ -695,9 +708,13 @@ let grid = null, selStn = null, selH = -1;
 function drawTimeline() {
   const box = $("availBox");
   if (!R || !R.nH) { box.innerHTML = '<div class="c-mute">No data in the chosen days.</div>'; return; }
-  const ids = new Set([...R.byStn.keys()].map(s => s));
-  if (R.status && R.status.stations) for (const id of Object.keys(R.status.stations)) if (!R.excludeSet.has(id.toUpperCase())) ids.add(id);
-  const list = [...ids].sort();
+  // every station: in the data, called by the workflow, in the station list (Excel), or seen in the shared log
+  const ids = new Set([...R.byStn.keys()]), upIds = new Set([...ids].map(x => x.toUpperCase()));
+  const addId = id => { const u = id.toUpperCase(); if (!upIds.has(u) && !R.excludeSet.has(u)) { upIds.add(u); ids.add(id); } };
+  if (R.status && R.status.stations) Object.keys(R.status.stations).forEach(addId);
+  (msLog.list?.stations || []).forEach(x => x && x.id && addId(x.id));
+  for (const [d, day] of Object.entries(avLog)) if (d >= ymd(R.tMin)) Object.keys(day).forEach(addId);
+  const list = [...ids].sort((a, b) => a.toUpperCase() < b.toUpperCase() ? -1 : 1);
   // map station -> hour index -> row
   const at = new Map();
   for (const r of R.rows) if (r.ok) { let m = at.get(r.stn); if (!m) { m = new Map(); at.set(r.stn, m); } m.set(Math.round((r.t - R.tMin) / H), r); }
@@ -714,7 +731,7 @@ function drawTimeline() {
   const inProgress = i => live && R.tMin + i * H >= nowRec;
   const notFetched = i => live && !inProgress(i) && (i >= R.nH || (fetchedH !== null && R.tMin + i * H > fetchedH));
   const W = Math.max(480, box.clientWidth - 4), cw = (W - mL - mR) / nT, Ht = nS * RHt;
-  const counts = new Array(nT).fill(0);
+  const counts = new Array(nT).fill(0), seenCnt = new Array(nT).fill(0);
   let g = "", top = "";
   list.forEach((id, row) => {
     const m = at.get(id) || new Map();
@@ -725,7 +742,10 @@ function drawTimeline() {
       else if (st === "no" && inProgress(i)) st = "ip";
       else if (st === "no" && notFetched(i)) st = "nf";
       else if (st === "no" && skipped) st = "sk";
+      if ((st === "no" || st === "nf" || st === "sk") && avSeen(id, R.tMin + i * H)) st = "sn";
+      else if (st === "no" && !m.size && !avAny(id)) st = "ns";
       if (st === "ok" || st === "in") counts[i]++;
+      else if (st === "sn") seenCnt[i]++;
       g += `<rect class="av-${st}" x="${(mL + i * cw + 0.5).toFixed(1)}" y="${row * RHt + 0.5}" width="${Math.max(0.5, cw - 1).toFixed(1)}" height="${RHt - 1}"/>`;
     }
     g += `<text class="ch-text" x="${mL - 5}" y="${row * RHt + RHt - 2}" text-anchor="end" style="font-size:9px${skipped ? ";fill:#9aa3b2" : ""}">${esc(id)}${R.status?.stations?.[id]?.bgan ? "*" : ""}</text>`;
@@ -742,8 +762,9 @@ function drawTimeline() {
       prevDay = day;
     }
     if (cw >= 18) top += `<text class="ch-text" x="${(x + cw / 2).toFixed(1)}" y="${SH - 18}" text-anchor="middle">${pad2(d.getUTCHours())}</text>`;
-    const bh = nS ? counts[i] / nS * 38 : 0;
+    const bh = nS ? counts[i] / nS * 38 : 0, sh = nS ? seenCnt[i] / nS * 38 : 0;
     top += `<rect class="av-ok" x="${(x + 0.5).toFixed(1)}" y="${(42 - bh).toFixed(1)}" width="${Math.max(0.5, cw - 1).toFixed(1)}" height="${bh.toFixed(1)}"/>`;
+    if (sh) top += `<rect class="av-sn" x="${(x + 0.5).toFixed(1)}" y="${(42 - bh - sh).toFixed(1)}" width="${Math.max(0.5, cw - 1).toFixed(1)}" height="${sh.toFixed(1)}"/>`;
   }
   box.innerHTML = `<svg id="avTop" width="${W}" height="${SH}" viewBox="0 0 ${W} ${SH}">${top}</svg>` +
     `<div class="availgrid"><svg id="avGrid" width="${W}" height="${Ht}" viewBox="0 0 ${W} ${Ht}">${g}` +
@@ -765,16 +786,18 @@ function drawTimeline() {
     tip.innerHTML = html; tip.classList.remove("hidden"); if (left > box.clientWidth - 250) left -= 264;
     tip.style.left = Math.max(0, left) + "px"; tip.style.top = (e.clientY - b.top + 14) + "px"; };
   const hide = () => tip.classList.add("hidden");
-  const label = { ok: "All values received", in: "Missing values interpolated", pa: "Some values missing", no: "No values", sk: "BGAN - not called", nf: "Not fetched yet - press GO", ip: "Hour in progress - not recorded yet", bz: "Zero record (T, RH, wind all 0) - broken station, row removed" };
+  const label = { sn: "Seen before (saved log, any computer) - not in the data loaded now", ns: "Never seen - in the station list, no data", ok: "All values received", in: "Missing values interpolated", pa: "Some values missing", no: "No values", sk: "BGAN - not called", nf: "Not fetched yet - press GO", ip: "Hour in progress - not recorded yet", bz: "Zero record (T, RH, wind all 0) - broken station, row removed" };
   gsvg.addEventListener("mousemove", e => {
     const p = pos(e, gsvg), c = colOf(p.x), row = Math.floor(p.y / RHt);
     if (c < 0 || row < 0 || row >= list.length) return hide();
     const id = list[row], r = (at.get(id) || new Map()).get(c);
     let st = cellState(r); if (st === "no" && R.zeroHours.has(id + "|" + (R.tMin + c * H))) st = "bz"; else if (st === "no" && inProgress(c)) st = "ip"; else if (st === "no" && notFetched(c)) st = "nf"; else if (st === "no" && R.status?.stations?.[id]?.skipped) st = "sk";
+    const sv = (st === "no" || st === "nf" || st === "sk") ? avSeen(id, R.tMin + c * H) : null;
+    if (sv) st = "sn"; else if (st === "no" && !(at.get(id) || new Map()).size && !avAny(id)) st = "ns";
     const name = R.status?.stations?.[id]?.name || "";
     let vals = "";
     if (r) vals = `<br>T ${r.c[COL.T] || "-"} &nbsp;RH ${r.c[COL.RH] || "-"} &nbsp;Dir ${r.c[COL.WD] || "-"} &nbsp;Spd ${r.c[COL.WS] || "-"}`;
-    showTip(e, `<b>${esc(id)}</b> ${esc(name)}<br>${fmtT(R.tMin + c * H)}<br>${label[st]}${vals}`);
+    showTip(e, `<b>${esc(id)}</b> ${esc(name)}<br>${fmtT(R.tMin + c * H)}<br>${label[st]}${sv ? " (from " + (AV_NAMES[sv] || sv) + ")" : ""}${vals}`);
   });
   gsvg.addEventListener("mouseleave", hide);
   gsvg.addEventListener("click", e => {
@@ -783,7 +806,7 @@ function drawTimeline() {
     selStn = list[row]; selH = c; updateSel(); drawDetail();
   });
   tsvg.addEventListener("mousemove", e => { const c = colOf(pos(e, tsvg).x); if (c < 0) return hide();
-    showTip(e, `<b>${fmtT(R.tMin + c * H)}</b><br>${counts[c]} of ${nS} stations with data`); });
+    showTip(e, `<b>${fmtT(R.tMin + c * H)}</b><br>${counts[c]} of ${nS} stations with data loaded now` + (seenCnt[c] ? `<br>+ ${seenCnt[c]} seen before (saved log)` : "")); });
   tsvg.addEventListener("mouseleave", hide);
   updateSel();
 }
@@ -1097,8 +1120,43 @@ async function processDropped() {
   drawCards(); drawTimeline(); drawReport();
   if (selStn && grid && grid.list.includes(selStn)) drawDetail(); else $("detailPanel").classList.add("hidden");
   showFailed();
-  msAutoCheck();
+  msAutoCheck(); avSync();
 }
+
+/* ---------- shared "data seen" log for the timeline (avail_log.php -> avail_log.json, all computers) ---------- */
+const AV_PHP = "avail_log.php";
+const AV_CODE = { ip: "i", bgan: "b", wget: "w", fts: "f", campbell: "c" };
+const AV_NAMES = { i: "IP logger", b: "BGAN", w: "Wget (ACIS)", f: "FTS", c: "Campbell CSV" };
+let avLog = {};            // { "YYYY-MM-DD": { STN: "24 letters" } }
+function avSeen(id, t) { const s = avLog[ymd(t)]?.[id.toUpperCase()]; const ch = s ? s[new Date(t).getUTCHours()] : "."; return ch && ch !== "." ? ch : null; }
+function avAny(id) { const u = id.toUpperCase(); return Object.values(avLog).some(d => d[u]); }
+function avFrom() { return R && isFinite(R.tMin) ? ymd(Math.min(R.tMin, todayNaive() - 14 * 24 * H)) : ymd(todayNaive() - 14 * 24 * H); }
+async function avLoad() {
+  try { const r = await fetch(`${AV_PHP}?action=get&from=${avFrom()}`, { cache: "no-store" }); if (r.ok) avLog = (await r.json()).days || {}; } catch (e) {}
+}
+// after every check: send the hours that have real (not interpolated) data, get the merged log back, redraw
+async function avSync() {
+  if (!R || !R.rows.length) return;
+  const days = {};
+  for (const r of R.rows) {
+    if (!r.ok || !r.orig || !r.orig.some(Boolean)) continue;
+    const d = ymd(r.t), id = r.stn.toUpperCase(), h = new Date(r.t).getUTCHours();
+    const day = days[d] || (days[d] = {});
+    const a = (day[id] || ".".repeat(24)).split("");
+    if (a[h] === ".") a[h] = AV_CODE[srcKind(r)] || "c";
+    day[id] = a.join("");
+  }
+  try {
+    const r = await fetch(`${AV_PHP}?action=save&from=${avFrom()}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ days }), cache: "no-store" });
+    if (r.ok) avLog = (await r.json()).days || {};
+    else await avLoad();
+  } catch (e) {
+    // no avail_log.php on the server: still show what is loaded now
+    for (const [d, day] of Object.entries(days)) { avLog[d] = avLog[d] || {}; Object.assign(avLog[d], day); }
+  }
+  if (R) drawTimeline();
+}
+setInterval(() => avLoad().then(() => { if (R) drawTimeline(); }), 300000);
 
 /* ---------- main flow ---------- */
 async function loadGitHub() {
@@ -1126,7 +1184,7 @@ async function loadAndProcess() {
   drawCards(); drawTimeline(); drawReport();
   if (selStn) drawDetail();
   wfSayMaybe(`Loaded ${texts.length} day file(s), ${R.rows.length.toLocaleString()} rows.`);
-  msAutoCheck();
+  msAutoCheck(); avSync();
 }
 function wfSayMaybe(m) { if (!$("wfPanel").classList.contains("hidden")) wfSay(m); }
 
@@ -1182,7 +1240,7 @@ $("ghBtn").addEventListener("click", () => go(false, true));
 $("retryBtn").addEventListener("click", () => { const f = failedIds(); if (f.length) go(true, false, false, f); });
 $("bganBtn").addEventListener("click", () => { if (inBganWindow()) go(true, false, true); });
 // open the page with the last saved station IP data already loaded
-setTimeout(async () => { await loadWgetSaved(); go(false, true); }, 300);
+setTimeout(async () => { await Promise.all([loadWgetSaved(), avLoad()]); go(false, true); }, 300);
 
 /* ---------- Wget = ACIS hourly FIRES files, downloaded and KEPT on the server by acis_fetch.php ---------- */
 const WGET_PHP = "acis_fetch.php";
@@ -1235,18 +1293,29 @@ async function loadWgetSaved() {
     wgetBuild(j.days || []);
   } catch (e) { $("wgetHint").innerHTML = `<span class="c-red">Wget: could not read the kept files (${esc(e.message)})</span>`; }
 }
-// Fetch Wget: one day per call (each can take ~30 s at ACIS), oldest first, with progress
+// Fetch Wget: one day per call (each can take ~30 s at ACIS), oldest first, with a progress bar and text
+const WGET_DAY_SECS = 35;          // typical time ACIS takes for one day (used only for the bar)
+function wgetProg(pct, txt, cls) {
+  const box = $("wgetProg"); box.classList.remove("hidden", "ok", "fail"); if (cls) box.classList.add(cls);
+  $("wgetBar").value = Math.max(0, Math.min(100, pct)); $("wgetTxt").innerHTML = txt;
+}
 async function fetchWget() {
   if (wgetBusy || busy) return;
   wgetBusy = true; $("wgetBtn").disabled = true;
-  const dates = wgetDates(), got = [], t0 = Date.now();
-  let timer;
+  const dates = wgetDates(), got = [], t0 = Date.now(), n = dates.length;
+  let timer, dayStart = Date.now(), i = 0;
+  const done = () => got.length ? ` &nbsp;<span class="c-mute">done: ${got.map(x => x.date.slice(5) + (x.ok ? (x.from === "server" ? " kept" : " new") : " failed")).join(", ")}</span>` : "";
+  const show = () => {
+    const secs = (Date.now() - dayStart) / 1000, part = Math.min(0.95, secs / WGET_DAY_SECS);
+    wgetProg((i + part) / n * 90, `<b>Day ${i + 1} of ${n}: ${dates[i]}</b> - asking ACIS (a day can take up to ~40 s) ... ${Math.round(secs)} s` +
+      ` &nbsp;|&nbsp; total ${Math.round((Date.now() - t0) / 1000)} s${done()}`);
+    $("wgetBtn").textContent = `Fetching Wget ${i + 1}/${n}...`;
+  };
   try {
-    for (let i = 0; i < dates.length; i++) {
+    timer = setInterval(show, 500);
+    for (i = 0; i < n; i++) {
+      dayStart = Date.now(); show();
       const d = dates[i];
-      const show = () => showWgetHint(`<b>Fetch Wget:</b> ${i + 1}/${dates.length} ${d} ... ${Math.round((Date.now() - t0) / 1000)} s` +
-        (got.length ? ` &nbsp; <span class="c-mute">done: ${got.map(x => x.date.slice(5) + (x.ok ? (x.from === "server" ? " kept" : " new") : " failed")).join(", ")}</span>` : ""));
-      show(); clearInterval(timer); timer = setInterval(show, 1000);
       try {
         const j = await wgetJson(`${WGET_PHP}?date=${d}&json=1`);
         got.push(...(j.days || []));
@@ -1255,14 +1324,54 @@ async function fetchWget() {
     }
   } finally { clearInterval(timer); }
   wgetBuild(got);
-  const fails = got.filter(x => !x.ok);
-  if (fails.some(x => x.code === 401)) $("wgetHint").innerHTML += ` <span class="c-red">Wrong ACIS username or password - check acis_config.php on the server.</span>`;
+  const okN = got.filter(x => x.ok).length, newN = got.filter(x => x.ok && x.from === "acis").length, fails = got.filter(x => !x.ok);
+  const secs = Math.round((Date.now() - t0) / 1000);
+  wgetProg(95, `Downloaded - checking the data again ...${done()}`);
   try {
     if (lastSource !== "github" && dropped.length) await processDropped(); else await loadAndProcess();
-  } catch (e) { $("wgetHint").innerHTML += ` <span class="c-red">(could not re-check: ${esc(e.message)})</span>`; }
+  } catch (e) { fails.push({ date: "re-check", error: e.message }); }
+  const login = got.some(x => x.code === 401);
+  wgetProg(100, (fails.length ? `<b>Finished with problems</b> (${secs} s): ` : `<b>Done</b> (${secs} s): `) +
+    `${okN} of ${n} day(s) loaded - ${newN} new from ACIS, ${okN - newN} kept on the server` +
+    (fails.length ? ` - failed: ${fails.map(x => esc(x.date) + (x.error ? " (" + esc(x.error) + ")" : "")).join(", ")}` : "") +
+    (login ? " - wrong ACIS username or password, check acis_config.php on the server" : ""),
+    fails.length ? "fail" : "ok");
+  $("wgetBtn").textContent = "Fetch Wget";
   wgetBusy = false; $("wgetBtn").disabled = false;
 }
 $("wgetBtn").addEventListener("click", fetchWget);
+
+/* ---------- Correction rules (button) ---------- */
+function rulesHtml() {
+  const li = (n, t, x) => `<li><span class="rn">${n}</span> - ${t}${x ? `<br><span class="rx">${x}</span>` : ""}</li>`;
+  return `<b>Automatic corrections, in the order they are applied</b> (the .bat does none of these - it only downloads and combines)
+  <ol>
+    ${li("Read and combine", "header lines are skipped; stations in <i>Stations to remove</i> are left out; when the same station + hour is in two sources, the last one read is kept", "order read: Wget (ACIS) and dropped files first, IP logger data last - so the logger value wins")}
+    ${li("Zero record", "Temp = 0 <b>and</b> RH = 0 <b>and</b> WindSpd = 0 together = broken station -> the row is removed", "shown solid red on the timeline; the hour is not re-created by interpolation")}
+    ${li("Interpolation", `gaps of ${MAX_GAP} hours or less in Temp (F), RH (G), WindDir (H) and WindSpd (I) are filled in a straight line between the hour before and the hour after`,
+      "wind direction goes the short way round (350 -> 10 passes 0); a whole missing hour gets a new row; a gap at the start or end of a source's time span is not filled; gaps are only looked for inside each source's own time span")}
+    ${li("Suspected broken", `a gap longer than ${MAX_GAP} hours is <b>not</b> filled and is listed as suspected broken`)}
+    ${li("Empty record", "no Temp, no RH and no WindSpd (even after interpolation) -> the row is removed")}
+    ${li("Calm wind", "WindSpd above 0 but below 0.5 -> WindSpd = 0.0", "the wind direction is kept")}
+    ${li("Rounding fix", "Temp above max T (L) -> set to L; below min T (M) -> set to M. RH above max RH (N) -> N; below min RH (O) -> O", `a change bigger than ${BIG_FIX} is marked as a big fix in the report`)}
+    ${li("Wind direction fill", `WindSpd present but WindDir empty (could not be interpolated, e.g. the last hour): WindSpd below ${DIR_FILL_SPEED} -> WindDir = 0; ${DIR_FILL_SPEED} or more -> the previous hour's direction`, "no previous hour direction -> left blank and listed")}
+    ${li("Daily max / min on the 06:00 row", `for the window 07:00 day 1 -> 06:00 day 2: max T (L), min T (M), max RH (N), min RH (O) are written on the 06:00 row <b>only where the cell is empty</b>`, "values already there are never changed; a 06:00 that has not happened yet is skipped; a window with fewer than 24 hours is marked partial")}
+    ${li("Sort", "by station, then date and hour")}
+  </ol>
+  <b>Flags only (values are not changed)</b>
+  <ol>
+    ${li("Temperature", `outside ${T_LOW} to ${T_HIGH} - red`)}
+    ${li("RH", `outside ${RH_LOW} to ${RH_HIGH} - red`)}
+    ${li("Wind speed", `above ${WS_AMBER} - amber; above ${WS_RED} - red`)}
+    ${li("Precip", `${PCP_AMBER} mm or more in an hour - amber; ${PCP_RED} mm or more - red`)}
+    ${li("Empty wind direction", "WindSpd received but WindDir empty in the original data (listed, then filled by the rules above where possible)")}
+  </ol>`;
+}
+$("rulesBtn").addEventListener("click", () => {
+  const b = $("rulesBox"), open = b.classList.toggle("hidden") === false;
+  if (open) b.innerHTML = rulesHtml();
+  $("rulesBtn").textContent = open ? "Hide correction rules" : "Correction rules";
+});
 let rt; window.addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => { if (R) drawTimeline(); }, 200); });
 
 

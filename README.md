@@ -61,3 +61,9 @@ The page's **Fetch Wget** button downloads one day per call and the files are ke
 (62 days). Finished days (saved 3 h after the day ended) are never downloaded again; today is re-downloaded after 5 min.
 Opening the page loads the kept files (`acis_fetch.php?saved=1&days=N`) without calling ACIS.
 Test: `acis_fetch.php?test=1&days=3`.
+
+## Timeline "seen" log - avail_log.php
+Put `avail_log.php` next to the page. After every check the page sends the station-hours that have real data
+(one letter per hour: i = IP, b = BGAN, w = Wget, f = FTS, c = other CSV) and gets the merged log back
+(`avail_log.json`, 62 days, shared by all computers). The timeline lists every station and shows
+loaded-now hours in solid green and seen-before hours in light green.
