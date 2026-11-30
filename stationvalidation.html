@@ -63,6 +63,8 @@
   .av-nf { fill: #eef0f3; stroke: #c9ced6; stroke-width: .6; stroke-dasharray: 2 1.5; }
   .av-ip { fill: #fff; stroke: #9aa3b2; stroke-width: .6; }
   .av-bz { fill: var(--no); }
+  .av-key { fill: #f59e0b; fill-opacity: .10; stroke: #f59e0b; stroke-width: 1.2; pointer-events: none; }
+  .av-keyl { fill: #b45309; font-weight: 700; font-size: 10px; }
   .av-sn { fill: var(--ok); fill-opacity: .32; }
   .av-ns { fill: #f6f7f9; }
   .wgetprog { display: flex; align-items: center; gap: 10px; margin-top: 8px; font-size: 13px; }
@@ -235,6 +237,8 @@
     <h2>Data availability timeline <span class="count" id="availCount"></span></h2>
     <div class="availbox" id="availBox"></div>
     <div class="legend">
+      <span><span class="swc" style="background:rgba(245,158,11,.25);outline:1.5px solid #f59e0b"></span>06:00 and 12:00 GMT-6 (the daily check hours)</span>
+      <span><span class="swc" style="background:#d33a2f;width:3px"></span>Now (GMT-6 clock)</span>
       <span><span class="swc" style="background:var(--ok)"></span>All values received (F, G, H, I) - loaded now</span>
       <span><span class="swc" style="background:rgba(31,157,85,.32)"></span>Seen before (saved log, any computer) - not in the data loaded now</span>
       <span><span class="swc" style="background:#f6f7f9;outline:1px solid #dde1e7"></span>Never seen (station list, no data)</span>
@@ -755,6 +759,7 @@ function drawTimeline() {
   top += `<rect class="ch-frame" x="${mL}" y="4" width="${W - mL - mR}" height="38"/>`;
   top += `<text class="ch-text" x="${mL - 5}" y="14" text-anchor="end">${nS}</text><text class="ch-text" x="${mL - 5}" y="42" text-anchor="end">0</text>`;
   let prevDay = null, lastLbl = -1e9;
+  const hStep = [1, 2, 3, 6, 12].find(st => st * cw >= 18) || 12;
   for (let i = 0; i < nT; i++) {
     const t = R.tMin + i * H, d = new Date(t), day = ymd(t), x = mL + i * cw;
     if (day !== prevDay) {
@@ -763,10 +768,30 @@ function drawTimeline() {
       g += `<line class="ch-major" x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="0" y2="${Ht}"/>`;
       prevDay = day;
     }
-    if (cw >= 18) top += `<text class="ch-text" x="${(x + cw / 2).toFixed(1)}" y="${SH - 18}" text-anchor="middle">${pad2(d.getUTCHours())}</text>`;
+    const hr = d.getUTCHours(), key = hr === 6 || hr === 12;     // the 06 and 12 GMT-6 check hours
+    const xc = (x + cw / 2).toFixed(1);
+    if (key) {
+      g += `<rect class="av-key" x="${x.toFixed(1)}" y="0" width="${cw.toFixed(1)}" height="${Ht}"/>`;
+      top += `<rect class="av-key" x="${x.toFixed(1)}" y="4" width="${cw.toFixed(1)}" height="38"/>`;
+    }
+    // hour labels along the top: every hour if there is room, otherwise every 2/3/6 h; 06 and 12 always (bold)
+    if (key || hr % hStep === 0) {
+      top += `<line x1="${xc}" x2="${xc}" y1="42" y2="46" stroke="#9aa3b2" stroke-width=".8"/>`;
+      top += `<text class="${key ? "av-keyl" : "ch-text"}" x="${xc}" y="${SH - 16}" text-anchor="middle" style="font-size:${key ? 10 : 9}px">${pad2(hr)}</text>`;
+    }
     const bh = nS ? counts[i] / nS * 38 : 0, sh = nS ? seenCnt[i] / nS * 38 : 0;
     top += `<rect class="av-ok" x="${(x + 0.5).toFixed(1)}" y="${(42 - bh).toFixed(1)}" width="${Math.max(0.5, cw - 1).toFixed(1)}" height="${bh.toFixed(1)}"/>`;
     if (sh) top += `<rect class="av-sn" x="${(x + 0.5).toFixed(1)}" y="${(42 - bh - sh).toFixed(1)}" width="${Math.max(0.5, cw - 1).toFixed(1)}" height="${sh.toFixed(1)}"/>`;
+  }
+  // "now" line on the GMT-6 clock (the hour being recorded is the column ending at that time)
+  if (live) {
+    const xn = mL + ((lgNow - R.tMin) / H + 1) * cw;      // inside the column of the hour being recorded (17:48 -> in the 18 column)
+    if (xn > mL && xn < W - mR) {
+      const lab = `now ${pad2(new Date(lgNow).getUTCHours())}:${pad2(new Date(lgNow).getUTCMinutes())}`;
+      g += `<line x1="${xn.toFixed(1)}" x2="${xn.toFixed(1)}" y1="0" y2="${Ht}" stroke="#d33a2f" stroke-width="1.2" pointer-events="none"/>`;
+      top += `<line x1="${xn.toFixed(1)}" x2="${xn.toFixed(1)}" y1="4" y2="${SH}" stroke="#d33a2f" stroke-width="1.2"/>` +
+        `<text x="${(xn - 3).toFixed(1)}" y="13" text-anchor="end" style="font-size:10px;font-weight:700;fill:#d33a2f">${lab}</text>`;
+    }
   }
   box.innerHTML = `<svg id="avTop" width="${W}" height="${SH}" viewBox="0 0 ${W} ${SH}">${top}</svg>` +
     `<div class="availgrid"><svg id="avGrid" width="${W}" height="${Ht}" viewBox="0 0 ${W} ${Ht}">${g}` +
