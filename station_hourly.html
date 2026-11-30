@@ -82,6 +82,14 @@
   details.rep summary { cursor: pointer; font-weight: 600; }
   details.rep pre { margin: 6px 0 0; font: 12px/1.5 ui-monospace, Consolas, monospace; white-space: pre; overflow-x: auto; max-height: 340px; }
   .c-red { color: var(--no); } .c-amb { color: var(--amber); } .c-mag { color: #b0279a; } .c-grn { color: var(--ok); } .c-mute { color: var(--mute); }
+  #drop { border: 2px dashed #9aa3b2; border-radius: 10px; padding: 22px; text-align: center; background: #fafbfc; cursor: pointer; transition: .15s; }
+  #drop.over { border-color: var(--ok); background: #eefaf2; }
+  #drop b { font-size: 15px; }
+  .filebar { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; margin-top: 8px; font-size: 12px; color: var(--mute); }
+  .filebar #dropInfo { flex: 1; min-width: 200px; }
+  .filebar #dropInfo b { color: var(--ink); }
+  .btn.danger { border-color: var(--no); color: var(--no); font-weight: 600; }
+  .btn.danger:hover:not(:disabled) { background: var(--no); color: #fff; }
   .hidden { display: none !important; }
 </style>
 </head>
@@ -115,6 +123,19 @@
   <div class="hint" id="bganHint"></div>
   <div class="hint" id="rangeHint"></div>
   <div class="hint" id="howHint"></div>
+</section>
+
+<section class="panel">
+  <h2>Or drop CSV files <span class="count">master.csv, Goesdata-*.csv or the daily files - checked with the same rules, no fetch</span></h2>
+  <div id="drop">
+    <b>Drop CSV files here</b> or click to choose
+    <div class="hint" style="margin-top:4px">Files add up - drop more at any time. A file with the same name replaces the old one. Number of days is not applied to dropped files; stations to remove is.</div>
+    <input type="file" id="dropFile" accept=".csv,.txt" multiple class="hidden">
+  </div>
+  <div class="filebar">
+    <div id="dropInfo">No files dropped.</div>
+    <button class="btn danger" id="dropClear" disabled>Clear dropped files</button>
+  </div>
 </section>
 
 <section class="panel hidden" id="wfPanel">
@@ -327,6 +348,7 @@ function process(texts, status, excludeSet) {
       const d = ln.includes("\t") ? "\t" : ",";
       const c = ln.split(d).map(s => s.trim());
       if (c[0] === "Stn") continue;                          // header line
+      if (parseRowTime(c) == null && c.length > 3 && !/^\d+$/.test((c[2] || "").trim())) continue;   // other header lines (e.g. Goesdata files)
       const stn = c[0], up = stn.toUpperCase();
       if (excludeSet.has(up)) { exCount[up] = (exCount[up] || 0) + 1; continue; }
       while (c.length <= COL.RHMIN) c.push("");
@@ -593,7 +615,8 @@ function drawCards() {
   const brokenStns = new Set(R.brokenEv.map(e => e.stn)).size;
   const card = (cls, n, l) => `<div class="card ${cls}"><div class="n">${n}</div><div class="l">${l}</div></div>`;
   $("cards").innerHTML =
-    card(answered === called.length ? "ok" : "am", `${answered} / ${called.length}`, "loggers answered (last fetch)") +
+    (called.length ? card(answered === called.length ? "ok" : "am", `${answered} / ${called.length}`, "loggers answered (last fetch)")
+                   : card("", lastSource === "drop" ? dropped.length : "-", lastSource === "drop" ? "files dropped" : "loggers answered")) +
     card("ok", R.byStn.size, "stations with data") +
     card("in", R.interpCells, `cells interpolated (${R.added} hours added)`) +
     card(brokenStns ? "no" : "ok", brokenStns, `suspected broken (> ${MAX_GAP} h missing)`) +
@@ -624,7 +647,7 @@ function drawReport() {
   const ig = groupGaps(R.interpEv), eg = groupGaps(R.edgeEv), bg = groupGaps(R.brokenEv);
   const bStns = [...new Set(bg.map(x => x.stn))];
   let h = "";
-  h += `<div class="c-mute" style="font-size:12px">Last fetch: ${esc(R.status?.fetched_at || "-")} (UTC) &nbsp;|&nbsp; data checked ${fmtT(R.tMin)} -> ${fmtT(R.tMax)}</div>`;
+  h += `<div class="c-mute" style="font-size:12px">${lastSource === "drop" ? "Source: " + esc(R.status?.fetched_at || "-") : "Last fetch: " + esc(R.status?.fetched_at || "-") + " (UTC)"} &nbsp;|&nbsp; data checked ${fmtT(R.tMin)} -> ${fmtT(R.tMax)}</div>`;
   h += sec(`LOGGERS NOT ANSWERING: ${down.length}`, "c-red", down.map(s => span("c-red", `${s.id.padEnd(5)} ${(s.name || "").padEnd(28)} ${s.error}${s.bgan ? "   (BGAN)" : ""}`)), down.length > 0);
   const skipWhy = Object.values(S).find(s => s.skipped)?.error || "";
   h += sec(`BGAN STATIONS NOT CALLED: ${skippedB.length}`, "c-mute", skippedB.length ? [skippedB.join("  ")] : [], false,
@@ -664,6 +687,45 @@ $("exportBtn").addEventListener("click", () => {
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 });
 
+/* ---------- dropped files ---------- */
+let dropped = [];          // [{ name, text }]
+let lastSource = "github"; // what Re-process uses: "github" or "drop"
+const dropEl = $("drop");
+dropEl.addEventListener("click", () => $("dropFile").click());
+$("dropFile").addEventListener("change", e => addFiles(e.target.files));
+["dragenter", "dragover"].forEach(ev => dropEl.addEventListener(ev, e => { e.preventDefault(); dropEl.classList.add("over"); }));
+["dragleave", "drop"].forEach(ev => dropEl.addEventListener(ev, e => { e.preventDefault(); dropEl.classList.remove("over"); }));
+dropEl.addEventListener("drop", e => addFiles(e.dataTransfer.files));
+async function addFiles(files) {
+  for (const f of files) {
+    const text = await f.text();
+    const i = dropped.findIndex(o => o.name === f.name);
+    if (i >= 0) dropped[i] = { name: f.name, text }; else dropped.push({ name: f.name, text });
+  }
+  $("dropFile").value = "";
+  showDropInfo();
+  if (dropped.length) processDropped();
+}
+function showDropInfo() {
+  $("dropClear").disabled = !dropped.length;
+  $("dropInfo").innerHTML = dropped.length ? `<b>${dropped.length} file(s):</b> ` + dropped.map(f => esc(f.name)).join(", ") : "No files dropped.";
+}
+$("dropClear").addEventListener("click", () => {
+  dropped = []; showDropInfo();
+  if (lastSource === "drop") { R = null; $("out").classList.add("hidden"); $("exportBtn").disabled = true; }
+  lastSource = "github";
+});
+function processDropped() {
+  lastSource = "drop";
+  const ex = new Set($("exclude").value.split(/[\s,;]+/).map(s => s.trim().toUpperCase()).filter(Boolean));
+  const status = { fetched_at: "dropped files: " + dropped.map(f => f.name).join(", "), stations: {} };
+  R = process(dropped.map(f => f.text), status, ex);
+  $("out").classList.remove("hidden");
+  $("exportBtn").disabled = R.rows.length === 0;
+  drawCards(); drawTimeline(); drawReport();
+  if (selStn && grid && grid.list.includes(selStn)) drawDetail(); else $("detailPanel").classList.add("hidden");
+}
+
 /* ---------- main flow ---------- */
 async function loadAndProcess() {
   wfSayMaybe("Loading data from GitHub...");
@@ -694,8 +756,10 @@ async function go(fetchFirst) {
     const records = Math.min(1000, (daysVal() + 1) * 24 + 6);
     if (fetchFirst) {
       await runWorkflow(records);
+      lastSource = "github";
     }
-    await loadAndProcess();
+    if (!fetchFirst && lastSource === "drop" && dropped.length) processDropped();
+    else await loadAndProcess();
     if (fetchFirst) { wfBar(100, "ok"); wfSay("Done."); }
   } catch (e) {
     $("wfPanel").classList.remove("hidden");
