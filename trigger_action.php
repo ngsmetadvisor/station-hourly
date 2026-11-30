@@ -1,6 +1,6 @@
 <?php
 /*
- * trigger_action.php - lets station_hourly.html start the GitHub workflow without a token in the browser.
+ * trigger_action.php - lets stationvalidation.html start the GitHub workflow without a token in the browser.
  *
  * The GitHub token is kept on this server in trigger_config.php (same folder). The page sends its
  * GitHub API calls here and this file forwards ONLY these calls, adding the token:

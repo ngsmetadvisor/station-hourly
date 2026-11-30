@@ -1,8 +1,8 @@
 <?php
 /*
- * missing_log.php - server log for the "Daily missing stations" part of station_hourly.html
+ * missing_log.php - server log for the "Daily missing stations" part of stationvalidation.html
  * Keeps the station list and one record per day (which stations were missing) in missing_log.json
- * in this folder. Put it in the same folder as station_hourly.html.
+ * in this folder. Put it in the same folder as stationvalidation.html.
  *
  *   GET  missing_log.php?action=get        -> the whole log
  *   POST missing_log.php?action=save       body: { "list": {...} (optional), "days": { "YYYY-MM-DD": {...} } (optional) }
