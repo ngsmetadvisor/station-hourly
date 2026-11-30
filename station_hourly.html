@@ -110,8 +110,7 @@
     <label class="f" style="flex:1;min-width:320px">BGAN (satellite) stations - edit the list, it is saved in this browser
       <input type="text" id="bgan" style="width:100%">
     </label>
-    <label class="tg" title="BGAN data may be charged per MB, so these are not called unless this is on"><input type="checkbox" id="incBgan"><span class="sw"></span>Call BGAN stations (slower, uses satellite data)</label>
-    <label class="tg" title="Only call BGAN stations in the minutes they are allowed to be called"><input type="checkbox" id="bganWin"><span class="sw"></span>Only call BGAN at :05 :20 :35 :50</label>
+    <label class="tg" title="BGAN data may be charged per MB, so these are not called unless this is on. They are only ever called at :05, :20, :35 and :50 past the hour"><input type="checkbox" id="incBgan"><span class="sw"></span>Call BGAN stations (only at :05 :20 :35 :50)</label>
     <button class="btn" id="bganReset" title="Put the list back to the default">Reset list</button>
   </div>
   <div class="hint" id="bganHint"></div>
@@ -229,8 +228,6 @@ $("bgan").value = store.get("stationHourlyBgan", DEFAULT_BGAN);
 $("incBgan").checked = store.get("stationHourlyIncBgan", "0") === "1";
 $("bgan").addEventListener("change", () => { $("bgan").value = bganSet().size ? [...bganSet()].join(" ") : ""; store.set("stationHourlyBgan", $("bgan").value); });
 $("incBgan").addEventListener("change", () => { store.set("stationHourlyIncBgan", $("incBgan").checked ? "1" : "0"); showBganWin(); });
-$("bganWin").checked = store.get("stationHourlyBganWin", "1") === "1";
-$("bganWin").addEventListener("change", () => { store.set("stationHourlyBganWin", $("bganWin").checked ? "1" : "0"); showBganWin(); });
 function inBganWindow(d) { const m = (d || new Date()).getMinutes(); return BGAN_MINUTES.some(x => m >= x && m < x + BGAN_WINDOW_LEN); }
 function nextBganWindow(d) {
   const t = new Date(d || Date.now()); t.setSeconds(0, 0);
@@ -240,7 +237,6 @@ function nextBganWindow(d) {
 function showBganWin() {
   const el = $("bganHint");
   if (!$("incBgan").checked) { el.textContent = "BGAN stations are not called (switch is off)."; el.className = "hint"; return; }
-  if (!$("bganWin").checked) { el.textContent = "BGAN stations will be called on every GO (no time window)."; el.className = "hint"; return; }
   const now = new Date();
   if (inBganWindow(now)) { el.innerHTML = '<b class="c-grn">BGAN window is open now</b> - GO will call the BGAN stations.'; el.className = "hint"; return; }
   const n = nextBganWindow(now), mins = Math.ceil((n - now) / 60000);
@@ -288,7 +284,7 @@ async function runWorkflow(records) {
   wfBar(3);
   const started = Date.now();
   wfSay(`Starting workflow (reading ${records} hourly records from each logger)...`);
-  let r = await ghApi(`/actions/workflows/${WF_FILE}/dispatches`, "POST", JSON.stringify({ ref: BRANCH, inputs: { records: String(records), bgan: [...bganSet()].join(" "), include_bgan: $("incBgan").checked ? "true" : "false", bgan_window: $("bganWin").checked ? "true" : "false" } }));
+  let r = await ghApi(`/actions/workflows/${WF_FILE}/dispatches`, "POST", JSON.stringify({ ref: BRANCH, inputs: { records: String(records), bgan: [...bganSet()].join(" "), include_bgan: $("incBgan").checked ? "true" : "false", bgan_window: "true" } }));
   if (r.status === 401 || r.status === 403) { token = ""; try { localStorage.removeItem("stationHourlyToken"); } catch (e) {}
     throw new Error(`token rejected (HTTP ${r.status}) - it needs Actions: Read and write on ${REPO}`); }
   if (r.status === 404) throw new Error(`workflow ${WF_FILE} not found in ${REPO} (or the token cannot see it)`);
@@ -704,7 +700,7 @@ async function fetchViaPhp(records) {
   if (!list.length) throw new Error("the PHP returned no stations");
   wfSay(`Calling loggers (${records} hourly records each, ${PHP_PARALLEL} at a time)...`);
   const status = { fetched_at: new Date().toISOString().slice(0, 19), records, stations: {} };
-  const bg = bganSet(), winOk = !$("bganWin").checked || inBganWindow(), callBg = $("incBgan").checked && winOk;
+  const bg = bganSet(), winOk = inBganWindow(), callBg = $("incBgan").checked && winOk;
   const why = !$("incBgan").checked ? "BGAN - not called" : "BGAN - outside the :05/:20/:35/:50 call window";
   if ($("incBgan").checked && !winOk) { const n = nextBganWindow(); wfSay(`BGAN window closed - BGAN stations skipped (next window ${pad2(n.getHours())}:${pad2(n.getMinutes())}).`); }
   for (const s of list) if (bg.has(s.id.toUpperCase()) && !callBg)
