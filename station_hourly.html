@@ -103,6 +103,8 @@
   .btn.bganbtn { font-weight: 700; min-width: 210px; }
   .btn.bganbtn:not(:disabled) { background: var(--part); border-color: var(--part); color: #1d2330; }
   .btn.bganbtn.alert:not(:disabled) { background: var(--no); border-color: var(--no); color: #fff; }
+  .msdrop { border: 2px dashed #9aa3b2; border-radius: 10px; padding: 18px; text-align: center; background: #fafbfc; cursor: pointer; }
+  .msdrop.over { border-color: var(--ok); background: #eefaf2; }
   .hidden { display: none !important; }
 </style>
 </head>
@@ -206,6 +208,26 @@
     <div id="report"></div>
   </section>
 </div>
+
+<section class="panel" id="msPanel" style="margin-top:24px;border-top:4px solid #1d2330">
+  <h2>Daily missing stations (FIRES) <span class="count" id="msListInfo">loading station list...</span></h2>
+  <div id="msDrop" class="msdrop">
+    <b>Drop the FIRES export (.txt)</b> - and the <b>Daily_Missing_Stations .xlsx</b> if the station list has changed - or click to choose
+    <div class="hint" style="margin-top:4px">Without an Excel file the station list saved on the server is used. Each day's result is logged on the server
+      (<code>missing_log.php</code>). A station missing more than <span id="msBrokenDays"></span> days in a row is marked BROKEN.</div>
+    <input type="file" id="msFile" accept=".txt,.csv,.tsv,.xlsx,.xls" multiple class="hidden">
+  </div>
+  <div class="filebar"><div id="msStatus"></div>
+    <button class="btn export" id="msExport" disabled>Export missing list (CSV)</button>
+  </div>
+  <div id="msOut" class="hidden">
+    <div class="cards" id="msCards" style="margin-top:10px"></div>
+    <div class="hint" id="msMissingLine" style="font-size:13px"></div>
+    <div class="dwrap" style="max-height:520px;margin-top:8px"><table class="dt" id="msTbl"></table></div>
+    <div class="hint" id="msLogLine"></div>
+  </div>
+</section>
+
 </main>
 
 <script>
@@ -1086,8 +1108,200 @@ $("retryBtn").addEventListener("click", () => { const f = failedIds(); if (f.len
 $("bganBtn").addEventListener("click", () => { if (inBganWindow()) go(true, false, true); });
 let rt; window.addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => { if (R) drawTimeline(); }, 200); });
 
+
+/* ======================= DAILY MISSING STATIONS (FIRES export + station list) ======================= */
+const MS_PHP = "missing_log.php";        // server log, same folder as this page
+const MS_BROKEN_DAYS = 3;               // missing MORE than this many days in a row -> BROKEN
+const MS_HISTORY_DAYS = 14;             // days shown in the history strip
+let msLog = { list: null, days: {} };   // from the server (or this browser if the server log is not there)
+let msServer = true;
+let msLast = null;                      // last result, for export
+$("msBrokenDays").textContent = MS_BROKEN_DAYS;
+
+async function msLoadLog() {
+  try {
+    const r = await fetch(MS_PHP + "?action=get", { cache: "no-store" });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const d = await r.json();
+    msLog = { list: d.list || null, days: d.days && !Array.isArray(d.days) ? d.days : {} };
+    msServer = true;
+  } catch (e) {
+    msServer = false;
+    try { msLog = JSON.parse(localStorage.getItem("stationHourlyMissingLog") || "null") || { list: null, days: {} }; } catch (x) { msLog = { list: null, days: {} }; }
+  }
+  msShowListInfo();
+}
+async function msSave(part) {
+  if (part.list) msLog.list = { ...part.list, savedAt: new Date().toISOString() };
+  if (part.days) Object.assign(msLog.days, part.days);
+  if (msServer) {
+    try {
+      const r = await fetch(MS_PHP + "?action=save", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(part) });
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      return "server";
+    } catch (e) { msServer = false; }
+  }
+  try { localStorage.setItem("stationHourlyMissingLog", JSON.stringify(msLog)); } catch (e) {}
+  return "browser";
+}
+function msShowListInfo() {
+  const L = msLog.list;
+  $("msListInfo").innerHTML = (L && L.stations && L.stations.length
+    ? `Station list: <b>${L.stations.length}</b> stations from ${esc(L.source || "?")} (saved ${esc((L.savedAt || "").slice(0, 10))})`
+    : `<span class="c-red">No station list saved yet - drop the Daily_Missing_Stations .xlsx once</span>`) +
+    ` &nbsp;|&nbsp; log: ${Object.keys(msLog.days).length} day(s) ${msServer ? "on the server" : '<span class="c-amb">in this browser only (missing_log.php not found)</span>'}`;
+}
+
+// --- Excel: station list from the "Stations" sheet (A = ID, F = type, G = BROKEN, J = last reported date)
+function msLoadXlsxLib() {
+  if (window.XLSX) return Promise.resolve();
+  return new Promise((res, rej) => {
+    const s = document.createElement("script");
+    s.src = "https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js";
+    s.onload = res; s.onerror = () => rej(new Error("could not load the Excel reader"));
+    document.head.appendChild(s);
+  });
+}
+function msParseXlsx(buf) {
+  const wb = XLSX.read(buf, { type: "array", cellDates: true });
+  const ws = wb.Sheets["Stations"] || wb.Sheets[wb.SheetNames.find(n => /station/i.test(n)) || wb.SheetNames[0]];
+  const rows = XLSX.utils.sheet_to_json(ws, { header: 1, raw: false, dateNF: "yyyy-mm-dd", defval: "" });
+  const out = [], seen = new Set();
+  for (const r of rows.slice(1)) {
+    const id = String(r[0] || "").trim().toUpperCase();
+    if (!id || !/^[A-Z0-9]{1,10}$/.test(id) || seen.has(id)) continue;
+    seen.add(id);
+    out.push({ id, type: String(r[5] || "").trim(), excelStatus: String(r[6] || "").trim().toUpperCase(), lastReported: String(r[9] || "").trim() });
+  }
+  return out;
+}
+
+// --- FIRES export: tab (or comma) separated, header with station_id and weather_date
+function msParseFires(text) {
+  const lines = text.split(/\r?\n/).filter(l => l.trim());
+  if (!lines.length) return null;
+  const d = lines[0].includes("\t") ? "\t" : ",";
+  const hdr = lines[0].split(d).map(h => h.trim().toLowerCase());
+  let iS = hdr.indexOf("station_id"), iD = hdr.indexOf("weather_date");
+  if (iS < 0) iS = hdr.findIndex(h => /station|stn/.test(h));
+  if (iS < 0 || iD < 0) return null;
+  const byDate = new Map();
+  for (const ln of lines.slice(1)) {
+    const c = ln.split(d), id = (c[iS] || "").trim().toUpperCase(), wd = (c[iD] || "").trim();
+    const m = /^(\d{4}-\d{2}-\d{2})/.exec(wd);
+    if (!id || !m) continue;
+    if (!byDate.has(m[1])) byDate.set(m[1], { ids: new Set(), times: new Set() });
+    byDate.get(m[1]).ids.add(id); byDate.get(m[1]).times.add(wd.slice(11, 16));
+  }
+  return byDate;
+}
+
+const msDropEl = $("msDrop");
+msDropEl.addEventListener("click", () => $("msFile").click());
+$("msFile").addEventListener("change", e => msHandle(e.target.files));
+["dragenter", "dragover"].forEach(ev => msDropEl.addEventListener(ev, e => { e.preventDefault(); msDropEl.classList.add("over"); }));
+["dragleave", "drop"].forEach(ev => msDropEl.addEventListener(ev, e => { e.preventDefault(); msDropEl.classList.remove("over"); }));
+msDropEl.addEventListener("drop", e => msHandle(e.dataTransfer.files));
+
+async function msHandle(files) {
+  const st = $("msStatus");
+  const xl = [...files].filter(f => /\.xlsx?$/i.test(f.name)), tx = [...files].filter(f => !/\.xlsx?$/i.test(f.name));
+  try {
+    if (xl.length) {
+      st.textContent = "Reading the Excel station list...";
+      await msLoadXlsxLib();
+      const list = msParseXlsx(await xl[0].arrayBuffer());
+      if (!list.length) throw new Error(`no stations found in ${xl[0].name} (sheet "Stations", column A)`);
+      const where = await msSave({ list: { stations: list, source: xl[0].name } });
+      st.innerHTML = `<span class="c-grn">Station list updated: ${list.length} stations from ${esc(xl[0].name)} (saved in the ${where}).</span>`;
+      msShowListInfo();
+    }
+    if (!tx.length) { if (!xl.length) st.textContent = "Nothing to read."; else if (msLast) msRender(msLast.date); return; }
+    if (!msLog.list || !msLog.list.stations?.length) throw new Error("no station list yet - drop the Daily_Missing_Stations .xlsx together with the .txt");
+    const all = new Map(); let names = [];
+    for (const f of tx) {
+      const byDate = msParseFires(await f.text());
+      if (!byDate) throw new Error(`${f.name}: no station_id / weather_date columns found`);
+      for (const [dt, v] of byDate) { if (!all.has(dt)) all.set(dt, { ids: new Set(), times: new Set() }); v.ids.forEach(x => all.get(dt).ids.add(x)); v.times.forEach(x => all.get(dt).times.add(x)); }
+      names.push(f.name);
+    }
+    if (!all.size) throw new Error("no rows with a weather_date found");
+    const listIds = msLog.list.stations.map(s => s.id);
+    const days = {};
+    for (const [dt, v] of all) {
+      const missing = listIds.filter(id => !v.ids.has(id));
+      days[dt] = { missing, reported: listIds.length - missing.length, total: listIds.length, file: names.join(", ") };
+    }
+    const where = await msSave({ days });
+    const latest = [...all.keys()].sort().pop();
+    msLast = { date: latest, notInList: [...all.get(latest).ids].filter(id => !listIds.includes(id)).sort(), times: [...all.get(latest).times].sort() };
+    st.innerHTML = `<span class="c-grn">Read ${esc(names.join(", "))}: ${[...all.keys()].sort().join(", ")} logged in the ${where}.</span>`;
+    msShowListInfo();
+    msRender(latest);
+  } catch (e) {
+    st.innerHTML = `<span class="c-red">${esc(e.message)}</span>`;
+  }
+  $("msFile").value = "";
+}
+
+function msRender(date) {
+  const L = msLog.list.stations, days = msLog.days, rec = days[date];
+  if (!rec) return;
+  const DAY = 86400000, d0 = Date.parse(date + "T00:00:00Z");
+  const dayStr = k => new Date(d0 - k * DAY).toISOString().slice(0, 10);
+  const missToday = new Set(rec.missing);
+  const rows = L.map(s => {
+    // consecutive missing days, counting back from this date over logged days
+    let run = 0;
+    for (let k = 0; k < 400; k++) { const r = days[dayStr(k)]; if (!r || !r.missing.includes(s.id)) break; run++; }
+    let lastRep = "";
+    for (let k = 0; k < 400; k++) { const r = days[dayStr(k)]; if (r && !r.missing.includes(s.id)) { lastRep = dayStr(k); break; } }
+    if (!lastRep && s.lastReported) lastRep = s.lastReported + " (Excel)";
+    const status = !missToday.has(s.id) ? "OK" : run > MS_BROKEN_DAYS ? "BROKEN" : "MISSING";
+    const hist = [];
+    for (let k = MS_HISTORY_DAYS - 1; k >= 0; k--) { const r = days[dayStr(k)]; hist.push(!r ? "?" : r.missing.includes(s.id) ? "x" : "o"); }
+    return { ...s, run, lastRep, status, hist };
+  });
+  const order = { BROKEN: 0, MISSING: 1, OK: 2 };
+  rows.sort((a, b) => order[a.status] - order[b.status] || b.run - a.run || (a.id < b.id ? -1 : 1));
+  const broken = rows.filter(r => r.status === "BROKEN"), missing = rows.filter(r => r.status === "MISSING");
+  msLast = { ...(msLast || {}), date, rows };
+  const card = (cls, n, l) => `<div class="card ${cls}"><div class="n">${n}</div><div class="l">${l}</div></div>`;
+  $("msCards").innerHTML = card("", rec.total, `stations in the list (${esc(date)})`) +
+    card("ok", rec.reported, "reported in FIRES") +
+    card(missing.length ? "am" : "ok", missing.length, "missing today") +
+    card(broken.length ? "no" : "ok", broken.length, `BROKEN (missing > ${MS_BROKEN_DAYS} days in a row)`) +
+    (msLast.notInList?.length ? card("am", msLast.notInList.length, "in FIRES but not in the list") : "");
+  $("msMissingLine").innerHTML =
+    (broken.length ? `<b class="c-red">BROKEN (${broken.length}):</b> ${broken.map(r => `${esc(r.id)} (${r.run} d)`).join(", ")}<br>` : "") +
+    (missing.length ? `<b class="c-amb">Missing ${esc(date)} (${missing.length}):</b> ${missing.map(r => esc(r.id) + (r.run > 1 ? ` (${r.run} d)` : "")).join(", ")}` : `<span class="c-grn">No missing stations on ${esc(date)}.</span>`) +
+    (msLast.notInList?.length ? `<br><span class="c-amb">In FIRES but not in the station list: ${msLast.notInList.map(esc).join(", ")}</span>` : "") +
+    (msLast.times?.length ? `<br><span class="c-mute">Times in the file for this date: ${msLast.times.join(", ")}</span>` : "");
+  const histHdr = []; for (let k = MS_HISTORY_DAYS - 1; k >= 0; k--) histHdr.push(dayStr(k).slice(8));
+  const cell = h => h === "x" ? '<span style="color:#fff;background:var(--no);padding:0 3px;border-radius:2px">x</span>' : h === "o" ? '<span class="c-grn">o</span>' : '<span class="c-mute">.</span>';
+  $("msTbl").innerHTML = `<tr><th class="l">Station</th><th class="l">Status</th><th>Days missing in a row</th><th class="l">Last reported</th><th class="l">Type</th><th class="l">Excel</th>` +
+    `<th class="l" style="font-family:ui-monospace,monospace;letter-spacing:2px" title="o reported, x missing, . not logged">Last ${MS_HISTORY_DAYS} days (${histHdr[0]}..${histHdr[histHdr.length - 1]})</th></tr>` +
+    rows.map(r => `<tr><td class="l"><b>${esc(r.id)}</b></td>` +
+      `<td class="l">${r.status === "BROKEN" ? '<span class="pill" style="background:var(--no);color:#fff;padding:1px 8px;border-radius:10px;font-weight:700">BROKEN</span>' : r.status === "MISSING" ? '<b class="c-amb">MISSING</b>' : '<span class="c-grn">OK</span>'}</td>` +
+      `<td>${r.run || ""}</td><td class="l">${esc(r.lastRep)}</td><td class="l">${esc(r.type)}</td><td class="l">${esc(r.excelStatus)}</td>` +
+      `<td class="l" style="font-family:ui-monospace,monospace;letter-spacing:2px">${r.hist.map(cell).join("")}</td></tr>`).join("");
+  const logged = Object.keys(days).sort().slice(-10).map(k => `${k}: ${days[k].missing.length} missing`).join(" &nbsp;|&nbsp; ");
+  $("msLogLine").innerHTML = `Log (last 10 days): ${logged}`;
+  $("msOut").classList.remove("hidden");
+  $("msExport").disabled = false;
+}
+$("msExport").addEventListener("click", () => {
+  if (!msLast?.rows) return;
+  const lines = ["Station,Status,DaysMissingInARow,LastReported,Type,ExcelStatus,Date"]
+    .concat(msLast.rows.filter(r => r.status !== "OK").map(r => [r.id, r.status, r.run, r.lastRep, r.type, r.excelStatus, msLast.date].map(v => `"${String(v).replace(/"/g, '""')}"`).join(",")));
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([lines.join("\r\n") + "\r\n"], { type: "text/csv" }));
+  a.download = `missing_stations_${msLast.date}.csv`; document.body.appendChild(a); a.click(); a.remove();
+});
+msLoadLog().then(() => { const k = Object.keys(msLog.days).sort().pop(); if (k && msLog.list?.stations?.length) msRender(k); });
+
 // expose for testing
-window.__sh = { process, cellState };
+window.__sh = { process, cellState, msParseFires, msRender: d => msRender(d), msLog: () => msLog, msSave };
 })();
 </script>
 </body>
