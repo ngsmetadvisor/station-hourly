@@ -131,11 +131,12 @@
   <h2>Or drop CSV files <span class="count">master.csv, Goesdata-*.csv or the daily files - checked with the same rules, no fetch</span></h2>
   <div id="drop">
     <b>Drop CSV files here</b> or click to choose
-    <div class="hint" style="margin-top:4px">Files add up - drop more at any time. A file with the same name replaces the old one. Number of days is not applied to dropped files; stations to remove is.</div>
+    <div class="hint" style="margin-top:4px">Files add up - drop more at any time. A file with the same name replaces the old one. Number of days is not applied to dropped files (only to the GitHub data if included); stations to remove is.</div>
     <input type="file" id="dropFile" accept=".csv,.txt" multiple class="hidden">
   </div>
   <div class="filebar">
     <div id="dropInfo">No files dropped.</div>
+    <label class="tg" title="Load the data saved on GitHub (for the Number of days) together with the dropped files"><input type="checkbox" id="combineGh"><span class="sw"></span>Include GitHub data</label>
     <button class="btn danger" id="dropClear" disabled>Clear dropped files</button>
   </div>
 </section>
@@ -348,7 +349,7 @@ function process(texts, status, excludeSet) {
   let bad = 0;
   for (const item of texts) {
     const text = typeof item === "string" ? item : item.text;
-    const src = { name: typeof item === "string" ? "data" : item.name, rows: 0, stns: new Set(), withData: new Set(), first: Infinity, last: -Infinity };
+    const src = { name: typeof item === "string" ? "data" : item.name, kind: (typeof item === "object" && item.kind) || "dropped", rows: 0, stns: new Set(), withData: new Set(), first: Infinity, last: -Infinity };
     srcStats.push(src);
     for (const ln of text.split(/\r?\n/)) {
       if (!ln.trim()) continue;
@@ -364,7 +365,7 @@ function process(texts, status, excludeSet) {
       src.rows++; src.stns.add(up);
       if (INT_COLS.some(k => num(c[k]) !== null)) src.withData.add(up);
       if (t != null) { if (t < src.first) src.first = t; if (t > src.last) src.last = t; }
-      rows.push({ stn, c, d, t, ok: t != null, isNew: false, mark: {},
+      rows.push({ stn, c, d, t, ok: t != null, isNew: false, mark: {}, grp: src.kind === "github" ? "github" : "drop:" + src.name,
                   orig: INT_COLS.map(k => num(c[k]) !== null),
                   hEmpty: blank(c[COL.WD]) && num(c[COL.WS]) !== null });
     }
@@ -378,6 +379,15 @@ function process(texts, status, excludeSet) {
   /* ---- interpolation ---- */
   let tMin = Infinity, tMax = -Infinity;
   for (const r of rows) if (r.ok) { if (r.t < tMin) tMin = r.t; if (r.t > tMax) tMax = r.t; }
+  // each source (all GitHub files together, or one dropped file) covers its own time span; a station is only
+  // checked for missing hours inside the spans of the sources it appears in
+  const grpSpan = new Map(), stnGrps = new Map();
+  for (const r of rows) {
+    if (!r.ok) continue;
+    let g = grpSpan.get(r.grp); if (!g) { g = { a: Infinity, b: -Infinity }; grpSpan.set(r.grp, g); }
+    if (r.t < g.a) g.a = r.t; if (r.t > g.b) g.b = r.t;
+    let s = stnGrps.get(r.stn); if (!s) { s = new Set(); stnGrps.set(r.stn, s); } s.add(r.grp);
+  }
   const nH = isFinite(tMin) ? Math.round((tMax - tMin) / H) + 1 : 0;
   const byStn = new Map();
   for (let i = 0; i < rows.length; i++) {
@@ -390,17 +400,20 @@ function process(texts, status, excludeSet) {
   let added = 0, interpCells = 0;
   for (const [stn, m] of byStn) {
     const tpl = rows[m.values().next().value];
+    let sA = Infinity, sB = -Infinity;
+    for (const g of stnGrps.get(stn) || []) { const sp = grpSpan.get(g); if (sp.a < sA) sA = sp.a; if (sp.b > sB) sB = sp.b; }
+    const hS = Math.max(0, Math.round((sA - tMin) / H)), hE = Math.min(nH - 1, Math.round((sB - tMin) / H));
     for (const col of INT_COLS) {
       const a = new Array(nH).fill(null);
       for (const [hi, idx] of m) a[hi] = num(rows[idx].c[col]);
-      let h = 0;
-      while (h < nH) {
+      let h = hS;
+      while (h <= hE) {
         if (a[h] !== null) { h++; continue; }
-        const s0 = h; while (h < nH && a[h] === null) h++;
+        const s0 = h; while (h <= hE && a[h] === null) h++;
         const e0 = h - 1, len = e0 - s0 + 1, iL = s0 - 1, iR = e0 + 1;
         const ev = { stn, s: s0, e: e0, len, col };
         if (len > MAX_GAP) { brokenEv.push(ev); continue; }
-        if (iL < 0 || iR >= nH) { edgeEv.push(ev); continue; }
+        if (iL < hS || iR > hE) { edgeEv.push(ev); continue; }
         const vL = a[iL], vR = a[iR];
         for (let k = s0; k <= e0; k++) {
           const fr = (k - iL) / (iR - iL);
@@ -523,10 +536,10 @@ function drawTimeline() {
   const toNaive = d => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours());
   const nowH = toNaive(new Date());
   let fetchedH = null;
-  if (lastSource === "github" && R.status?.fetched_at) { const f = new Date(R.status.fetched_at.replace(/(\d{2}:\d{2}:\d{2})(?!.*(Z|[+-]\d{2}:?\d{2}))$/, "$1Z")); if (!isNaN(f)) fetchedH = toNaive(f); }
-  const tEnd = lastSource === "github" ? Math.max(R.tMax, nowH) : R.tMax;
+  if (lastSource !== "drop" && R.status?.fetched_at) { const f = new Date(R.status.fetched_at.replace(/(\d{2}:\d{2}:\d{2})(?!.*(Z|[+-]\d{2}:?\d{2}))$/, "$1Z")); if (!isNaN(f)) fetchedH = toNaive(f); }
+  const tEnd = lastSource !== "drop" ? Math.max(R.tMax, nowH) : R.tMax;
   const nT = Math.round((tEnd - R.tMin) / H) + 1, nS = list.length, mL = 52, mR = 8, RHt = 11, SH = 70;
-  const notFetched = i => lastSource === "github" && (i >= R.nH || (fetchedH !== null && R.tMin + i * H > fetchedH));
+  const notFetched = i => lastSource !== "drop" && (i >= R.nH || (fetchedH !== null && R.tMin + i * H > fetchedH));
   const W = Math.max(480, box.clientWidth - 4), cw = (W - mL - mR) / nT, Ht = nS * RHt;
   const counts = new Array(nT).fill(0);
   let g = "", top = "";
@@ -563,8 +576,8 @@ function drawTimeline() {
     `<rect id="avSelCol" class="av-sel" y="0" width="${cw.toFixed(1)}" height="${Ht}" style="display:none"/></svg></div>` +
     `<div class="ch-tip hidden" id="avTip"></div>`;
   const lastDataI = Math.round((R.tMax - R.tMin) / H);
-  const nfH = lastSource === "github" ? Math.max(0, Math.round((nowH - (fetchedH !== null ? Math.min(fetchedH, R.tMax) : R.tMax)) / H)) : 0;
-  $("availCount").innerHTML = lastSource === "github"
+  const nfH = lastSource !== "drop" ? Math.max(0, Math.round((nowH - (fetchedH !== null ? Math.min(fetchedH, R.tMax) : R.tMax)) / H)) : 0;
+  $("availCount").innerHTML = lastSource !== "drop"
     ? `Now ${fmtT(nowH)} &nbsp;|&nbsp; latest data ${fmtT(R.tMax)}: ${counts[lastDataI]} of ${nS} stations` +
       (nfH > 0 ? ` &nbsp;|&nbsp; <b class="c-amb">${nfH} h not fetched yet - press GO</b>` : ` &nbsp;|&nbsp; <span class="c-grn">up to date</span>`)
     : `Latest hour ${fmtT(R.tMax)}: ${counts[nT - 1]} of ${nS} stations with data`;
@@ -634,19 +647,18 @@ function drawDetail() {
 function drawSources() {
   const D = dataCount();
   const rng = s => isFinite(s.first) ? `${fmtT(s.first)} -> ${fmtT(s.last)}` : "no readable times";
-  let h;
-  if (lastSource === "drop") {
-    h = `<b>Source: ${R.srcStats.length} dropped file(s)</b> - ${D.has.size} stations with data in total` +
-      `<table class="dt" style="margin-top:6px;width:auto"><tr><th class="l">File</th><th>Stations with data</th><th>Stations</th><th>Rows</th><th class="l">Covers</th></tr>` +
-      R.srcStats.map(s => `<tr><td class="l">${esc(s.name)}</td><td>${s.withData.size}</td><td>${s.stns.size}</td><td>${s.rows.toLocaleString()}</td><td class="l">${rng(s)}</td></tr>`).join("") + `</table>`;
-  } else {
-    const S = R.status?.stations || {};
-    const called = Object.values(S).filter(s => !s.skipped).length, answered = Object.values(S).filter(s => s.ok).length;
-    h = `<b>Source: GitHub (saved by the Station hourly tables workflow)</b> - last fetch ${esc(R.status?.fetched_at || "-")} UTC - ` +
-      `${answered} of ${called} loggers answered - <b>${D.has.size} stations with data</b> in ${R.srcStats.length} day file(s): ` +
-      R.srcStats.map(s => `${esc(s.name)} (${s.withData.size} stns)`).join(", ");
-  }
-  $("srcLine").innerHTML = h;
+  const S = R.status?.stations || {};
+  const called = Object.values(S).filter(s => !s.skipped).length, answered = Object.values(S).filter(s => s.ok).length;
+  const gh = R.srcStats.filter(s => s.kind === "github"), dr = R.srcStats.filter(s => s.kind !== "github");
+  const ghStns = new Set(), drStns = new Set();
+  gh.forEach(s => s.withData.forEach(x => ghStns.add(x))); dr.forEach(s => s.withData.forEach(x => drStns.add(x)));
+  let parts = [];
+  if (gh.length) parts.push(`GitHub ${ghStns.size} stations (last fetch ${esc(R.status?.fetched_at || "-")} UTC, ${answered} of ${called} loggers answered)`);
+  if (dr.length) parts.push(`dropped files ${drStns.size} stations`);
+  const both = gh.length && dr.length ? ` - ${[...ghStns].filter(x => drStns.has(x)).length} stations in both` : "";
+  $("srcLine").innerHTML = `<b>${D.has.size} stations with data in total</b> - ${parts.join(" + ")}${both}` +
+    `<table class="dt" style="margin-top:6px;width:auto"><tr><th class="l">Source</th><th class="l">File</th><th>Stations with data</th><th>Stations</th><th>Rows</th><th class="l">Covers</th></tr>` +
+    R.srcStats.map(s => `<tr><td class="l">${s.kind === "github" ? "GitHub" : "Dropped"}</td><td class="l">${esc(s.name)}</td><td>${s.withData.size}</td><td>${s.stns.size}</td><td>${s.rows.toLocaleString()}</td><td class="l">${rng(s)}</td></tr>`).join("") + `</table>`;
 }
 
 function drawCards() {
@@ -659,7 +671,7 @@ function drawCards() {
   const card = (cls, n, l) => `<div class="card ${cls}"><div class="n">${n}</div><div class="l">${l}</div></div>`;
   $("cards").innerHTML =
     (called.length ? card(answered === called.length ? "ok" : "am", `${answered} / ${called.length}`, "loggers answered (last fetch)")
-                   : card("", lastSource === "drop" ? dropped.length : "-", lastSource === "drop" ? "files dropped" : "loggers answered")) +
+                   : card("", lastSource !== "github" ? dropped.length : "-", lastSource !== "github" ? "files dropped" : "loggers answered")) +
     (D.listed ? card(D.withData.length === D.listed.length ? "ok" : "am", `${D.withData.length} / ${D.listed.length}`, `stations with data (of ${D.ref})`)
               : card("ok", D.has.size, "stations with data")) +
     (D.extra.length ? card("am", D.extra.length, `with data but not in ${D.ref}`) : "") +
@@ -692,7 +704,7 @@ function drawReport() {
   const ig = groupGaps(R.interpEv), eg = groupGaps(R.edgeEv), bg = groupGaps(R.brokenEv);
   const bStns = [...new Set(bg.map(x => x.stn))];
   let h = "";
-  h += `<div class="c-mute" style="font-size:12px">${lastSource === "drop" ? "Source: " + esc(R.status?.fetched_at || "-") : "Last fetch: " + esc(R.status?.fetched_at || "-") + " (UTC)"} &nbsp;|&nbsp; data checked ${fmtT(R.tMin)} -> ${fmtT(R.tMax)}</div>`;
+  h += `<div class="c-mute" style="font-size:12px">${lastSource === "drop" ? "Source: dropped files" : "Last fetch: " + esc(R.status?.fetched_at || "-") + " (UTC)" + (lastSource === "both" ? " + dropped files" : "")} &nbsp;|&nbsp; data checked ${fmtT(R.tMin)} -> ${fmtT(R.tMax)}</div>`;
   const D = dataCount();
   if (D.listed) {
     h += sec(`STATIONS WITH DATA: ${D.withData.length} of ${D.listed.length} in ${D.ref} - ${D.missing.length} with no data`, D.missing.length ? "c-red" : "c-grn",
@@ -758,7 +770,7 @@ function loadList(url, idCol, nameCol, done) {
 loadList(STATION_LIST_URL, "Stn. ID", "Station Name", m => { ipList = m; });
 loadList(ALL_LIST_URL, "StationID", "StationName", m => { allList = m; });
 function refList() {
-  if (lastSource === "drop") {
+  if (lastSource !== "github") {
     if (!allList && !ipList) return null;
     const m = new Map(allList || []); if (ipList) for (const [k, v] of ipList) if (!m.has(k)) m.set(k, v);
     return { map: m, name: ipList && allList ? "station list" : allList ? "SfcMap stations.csv" : "stationIP.csv" };
@@ -816,14 +828,23 @@ function showDropInfo() {
 }
 $("dropClear").addEventListener("click", () => {
   dropped = []; showDropInfo();
-  if (lastSource === "drop") { R = null; $("out").classList.add("hidden"); $("exportBtn").disabled = true; }
+  if (lastSource !== "github") { R = null; $("out").classList.add("hidden"); $("exportBtn").disabled = true; }
   lastSource = "github";
 });
-function processDropped() {
-  lastSource = "drop";
+$("combineGh").checked = store.get("stationHourlyCombineGh", "1") === "1";
+$("combineGh").addEventListener("change", () => { store.set("stationHourlyCombineGh", $("combineGh").checked ? "1" : "0"); if (dropped.length) processDropped(); });
+async function processDropped() {
   const ex = new Set($("exclude").value.split(/[\s,;]+/).map(s => s.trim().toUpperCase()).filter(Boolean));
-  const status = { fetched_at: "dropped files: " + dropped.map(f => f.name).join(", "), stations: {} };
-  R = process(dropped, status, ex);
+  let texts = dropped.map(f => ({ name: f.name, text: f.text, kind: "dropped" })), status = { stations: {} };
+  if ($("combineGh").checked) {
+    try {
+      const g = await loadGitHub();
+      // dropped files first, GitHub last: where both have the same station + hour, the logger (GitHub) value is kept
+      texts = texts.concat(g.texts); status = g.status || status;
+      lastSource = "both";
+    } catch (e) { lastSource = "drop"; $("dropInfo").innerHTML += ` <span class="c-red">(GitHub data could not be loaded: ${esc(e.message)})</span>`; }
+  } else lastSource = "drop";
+  R = process(texts, status, ex);
   $("out").classList.remove("hidden");
   $("exportBtn").disabled = R.rows.length === 0;
   drawCards(); drawTimeline(); drawReport();
@@ -831,7 +852,7 @@ function processDropped() {
 }
 
 /* ---------- main flow ---------- */
-async function loadAndProcess() {
+async function loadGitHub() {
   wfSayMaybe("Loading data from GitHub...");
   const stTxt = await getFile("data/status.json");
   const status = stTxt ? JSON.parse(stTxt) : null;
@@ -842,8 +863,12 @@ async function loadAndProcess() {
   for (const d of want) {
     if (have && !have.has(d)) continue;
     const t = await getFile(`data/${d}.csv`);
-    if (t) texts.push({ name: `${d}.csv`, text: t });
+    if (t) texts.push({ name: `${d}.csv`, text: t, kind: "github" });
   }
+  return { texts, status };
+}
+async function loadAndProcess() {
+  const { texts, status } = await loadGitHub();
   const ex = new Set($("exclude").value.split(/[\s,;]+/).map(s => s.trim().toUpperCase()).filter(Boolean));
   R = process(texts, status, ex);
   $("out").classList.remove("hidden");
@@ -863,7 +888,7 @@ async function go(fetchFirst, fromGitHub) {
       lastSource = "github";
     }
     if (fromGitHub) lastSource = "github";
-    if (!fetchFirst && lastSource === "drop" && dropped.length) processDropped();
+    if (!fetchFirst && lastSource !== "github" && dropped.length) await processDropped();
     else await loadAndProcess();
     if (fromGitHub && !$("wfPanel").classList.contains("hidden")) wfSay("Loaded the saved data from GitHub (no new fetch).");
     if (fetchFirst) { wfBar(100, "ok"); wfSay("Done."); }
