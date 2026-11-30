@@ -825,7 +825,7 @@ const byK = (a, b) => a.k < b.k ? -1 : a.k > b.k ? 1 : 0;
 
 function drawReport() {
   const sec = (title, cls, lines, open, note) =>
-    `<details class="rep" ${open ? "open" : ""}><summary class="${cls}">${title}</summary>` +
+    `<details class="rep" ${open || lines.length ? "open" : ""}><summary class="${cls}">${title}</summary>` +   // any section with entries starts open
     (note ? `<div class="c-mute" style="font-size:12px;margin-top:4px">${note}</div>` : "") +
     (lines.length ? `<pre>${lines.join("\n")}</pre>` : "") + "</details>";
   const span = (cls, t) => `<span class="${cls}">${esc(t)}</span>`;
