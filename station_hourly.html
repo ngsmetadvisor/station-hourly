@@ -752,6 +752,21 @@ function drawReport() {
       "A station counts as having data if at least one hour has a value in F, G, H or I (before interpolation).");
     if (D.extra.length) h += sec(`WITH DATA BUT NOT IN ${D.ref.toUpperCase()}: ${D.extra.length}`, "c-amb", [D.extra.join("  ")], false);
   }
+  // BGAN result: one line per BGAN station from the last BGAN fetch
+  const bl = [...bganSet()].sort();
+  if (bl.length && Object.keys(S).length) {
+    const bOk = bl.filter(id => S[id]?.ok), bFail = bl.filter(id => S[id] && !S[id].ok && !S[id].skipped), bNot = bl.filter(id => !S[id] || S[id].skipped);
+    const when = R.status?.bgan_fetched_at ? esc(R.status.bgan_fetched_at) + " UTC" : "never";
+    const lines = bl.map(id => {
+      const s = S[id];
+      if (!s) return span("c-mute", `${id.padEnd(5)} not in stationIP.csv`);
+      if (s.ok) return span("c-grn", `${id.padEnd(5)} ${(s.name || "").padEnd(26)} OK      ${s.records} records, last ${s.last}`);
+      if (s.skipped) return span("c-mute", `${id.padEnd(5)} ${(s.name || "").padEnd(26)} not called yet`);
+      return span("c-red", `${id.padEnd(5)} ${(s.name || "").padEnd(26)} FAILED  ${s.error}`);
+    });
+    h += sec(`BGAN STATIONS: ${bOk.length} OK, ${bFail.length} failed, ${bNot.length} not called - last BGAN fetch ${when}`,
+      bFail.length ? "c-red" : bOk.length ? "c-grn" : "c-mute", lines, true);
+  }
   h += sec(`LOGGERS NOT ANSWERING: ${down.length}`, "c-red", down.map(s => span("c-red", `${s.id.padEnd(5)} ${(s.name || "").padEnd(28)} ${s.error}${s.bgan ? "   (BGAN)" : ""}`)), down.length > 0);
   const skipWhy = Object.values(S).find(s => s.skipped)?.error || "";
   h += sec(`BGAN STATIONS NOT CALLED: ${skippedB.length}`, "c-mute", skippedB.length ? [skippedB.join("  ")] : [], false,
@@ -947,6 +962,11 @@ async function go(fetchFirst, fromGitHub, bganOnly) {
     if (!fetchFirst && lastSource !== "github" && dropped.length) await processDropped();
     else await loadAndProcess();
     if (fromGitHub && !$("wfPanel").classList.contains("hidden")) wfSay("Loaded the saved data from GitHub (no new fetch).");
+    if (bganOnly && R) {
+      const S = R.status?.stations || {}, bl = [...bganSet()];
+      const ok = bl.filter(id => S[id]?.ok).length, fail = bl.filter(id => S[id] && !S[id].ok && !S[id].skipped);
+      wfSay(`BGAN result: ${ok} of ${bl.length} answered` + (fail.length ? ` - failed: ${fail.join(", ")}` : "") + " (details in the report, BGAN STATIONS).");
+    }
     if (fetchFirst) { wfBar(100, "ok"); wfSay("Done."); }
   } catch (e) {
     $("wfPanel").classList.remove("hidden");
