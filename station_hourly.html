@@ -149,6 +149,7 @@
 
 <div id="out" class="hidden">
   <div class="cards" id="cards"></div>
+  <div class="panel" id="srcPanel" style="padding:8px 14px"><div id="srcLine" style="font-size:13px"></div></div>
 
   <section class="panel">
     <h2>Data availability timeline <span class="count" id="availCount"></span></h2>
@@ -343,9 +344,12 @@ function parseRowTime(c) {
 }
 
 function process(texts, status, excludeSet) {
-  const rows = [], exCount = {};
+  const rows = [], exCount = {}, srcStats = [];
   let bad = 0;
-  for (const text of texts) {
+  for (const item of texts) {
+    const text = typeof item === "string" ? item : item.text;
+    const src = { name: typeof item === "string" ? "data" : item.name, rows: 0, stns: new Set(), withData: new Set(), first: Infinity, last: -Infinity };
+    srcStats.push(src);
     for (const ln of text.split(/\r?\n/)) {
       if (!ln.trim()) continue;
       const d = ln.includes("\t") ? "\t" : ",";
@@ -357,6 +361,9 @@ function process(texts, status, excludeSet) {
       while (c.length <= COL.RHMIN) c.push("");
       const t = parseRowTime(c);
       if (t == null) { bad++; }
+      src.rows++; src.stns.add(up);
+      if (INT_COLS.some(k => num(c[k]) !== null)) src.withData.add(up);
+      if (t != null) { if (t < src.first) src.first = t; if (t > src.last) src.last = t; }
       rows.push({ stn, c, d, t, ok: t != null, isNew: false, mark: {},
                   orig: INT_COLS.map(k => num(c[k]) !== null),
                   hEmpty: blank(c[COL.WD]) && num(c[COL.WS]) !== null });
@@ -488,7 +495,7 @@ function process(texts, status, excludeSet) {
   rows.sort((a, b) => a.stn < b.stn ? -1 : a.stn > b.stn ? 1 : (a.ok ? a.t : 9e15) - (b.ok ? b.t : 9e15));
 
   return { rows, tMin, tMax, nH, byStn, interpEv, edgeEv, brokenEv, added, interpCells, calmList, fixes, tFix, rhFix,
-           pcpList, hList, extList, fillList, sixRows, tCells, rhCells, partial, unfinished, bad, exCount, excludeSet, status };
+           pcpList, hList, extList, fillList, sixRows, tCells, rhCells, partial, unfinished, bad, exCount, excludeSet, status, srcStats };
 }
 
 /* ======================= RENDER ======================= */
@@ -624,7 +631,26 @@ function drawDetail() {
   const sel = $("dr" + selH); if (sel) sel.scrollIntoView({ block: "nearest" });
 }
 
+function drawSources() {
+  const D = dataCount();
+  const rng = s => isFinite(s.first) ? `${fmtT(s.first)} -> ${fmtT(s.last)}` : "no readable times";
+  let h;
+  if (lastSource === "drop") {
+    h = `<b>Source: ${R.srcStats.length} dropped file(s)</b> - ${D.has.size} stations with data in total` +
+      `<table class="dt" style="margin-top:6px;width:auto"><tr><th class="l">File</th><th>Stations with data</th><th>Stations</th><th>Rows</th><th class="l">Covers</th></tr>` +
+      R.srcStats.map(s => `<tr><td class="l">${esc(s.name)}</td><td>${s.withData.size}</td><td>${s.stns.size}</td><td>${s.rows.toLocaleString()}</td><td class="l">${rng(s)}</td></tr>`).join("") + `</table>`;
+  } else {
+    const S = R.status?.stations || {};
+    const called = Object.values(S).filter(s => !s.skipped).length, answered = Object.values(S).filter(s => s.ok).length;
+    h = `<b>Source: GitHub (saved by the Station hourly tables workflow)</b> - last fetch ${esc(R.status?.fetched_at || "-")} UTC - ` +
+      `${answered} of ${called} loggers answered - <b>${D.has.size} stations with data</b> in ${R.srcStats.length} day file(s): ` +
+      R.srcStats.map(s => `${esc(s.name)} (${s.withData.size} stns)`).join(", ");
+  }
+  $("srcLine").innerHTML = h;
+}
+
 function drawCards() {
+  drawSources();
   const S = R.status?.stations || {};
   const called = Object.keys(S).filter(id => !R.excludeSet.has(id.toUpperCase()) && !S[id].skipped);
   const answered = called.filter(id => S[id].ok).length;
@@ -797,7 +823,7 @@ function processDropped() {
   lastSource = "drop";
   const ex = new Set($("exclude").value.split(/[\s,;]+/).map(s => s.trim().toUpperCase()).filter(Boolean));
   const status = { fetched_at: "dropped files: " + dropped.map(f => f.name).join(", "), stations: {} };
-  R = process(dropped.map(f => f.text), status, ex);
+  R = process(dropped, status, ex);
   $("out").classList.remove("hidden");
   $("exportBtn").disabled = R.rows.length === 0;
   drawCards(); drawTimeline(); drawReport();
@@ -816,7 +842,7 @@ async function loadAndProcess() {
   for (const d of want) {
     if (have && !have.has(d)) continue;
     const t = await getFile(`data/${d}.csv`);
-    if (t) texts.push(t);
+    if (t) texts.push({ name: `${d}.csv`, text: t });
   }
   const ex = new Set($("exclude").value.split(/[\s,;]+/).map(s => s.trim().toUpperCase()).filter(Boolean));
   R = process(texts, status, ex);
