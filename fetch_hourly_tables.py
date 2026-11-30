@@ -19,13 +19,15 @@ import re
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone, timedelta
 from html.parser import HTMLParser
-from time import monotonic
+from time import monotonic, sleep
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 STATIONS_URL = "https://raw.githubusercontent.com/ngsmetadvisor/chnwxproduct/refs/heads/main/stationIP.csv"
 RECORDS = max(1, min(1000, int(os.environ.get("RECORDS", "48") or 48)))
 TIMEOUT = 25          # seconds to wait for each logger
+RETRIES = 2           # loggers that fail are tried again this many times (after all the others)
+RETRY_WAIT = 10       # seconds to wait before each retry round
 BGAN_TIMEOUT = 45     # seconds to wait for a BGAN (satellite) logger
 DEFAULT_BGAN = "AWA BHA C1 F1 F3 GFA HRA L3 LGA MPA PDA POA R2 S2 SEA WAA"
 BGAN = {x.strip().upper() for x in re.split(r"[\s,;]+", os.environ.get("BGAN") or DEFAULT_BGAN) if x.strip()}
@@ -267,6 +269,22 @@ def main():
     print("Reading %d records from %d loggers (BGAN stations %s)..." % (RECORDS, len(stations), "included" if INCLUDE_BGAN else "skipped"))
     with ThreadPoolExecutor(max_workers=WORKERS) as ex:
         results = list(ex.map(fetch, stations))
+        # retry the loggers that failed (timed out, refused, no table...), a few times, after a short pause
+        for attempt in range(1, RETRIES + 1):
+            failed = [i for i, (rec, _) in enumerate(results) if not rec["ok"] and not rec.get("skipped")]
+            if not failed:
+                break
+            print("Retry %d of %d: %d logger(s) - %s" % (attempt, RETRIES, len(failed),
+                  " ".join(results[i][0]["id"] for i in failed)))
+            sleep(RETRY_WAIT)
+            again = list(ex.map(fetch, [stations[i] for i in failed]))
+            for i, (rec, rows) in zip(failed, again):
+                rec["attempts"] = attempt + 1
+                if not rec["ok"]:
+                    rec["error"] = "%s (after %d tries)" % (rec["error"], attempt + 1)
+                else:
+                    print("  %s answered on try %d" % (rec["id"], attempt + 1))
+                results[i] = (rec, rows)
 
     # merge new records into the daily files.
     # - a station that did not answer brings no rows, so its saved rows are left exactly as they were

@@ -726,7 +726,7 @@ function drawDetail() {
   const st = R.status?.stations?.[selStn];
   $("detailPanel").classList.remove("hidden");
   $("detailTitle").innerHTML = `${esc(selStn)} ${esc(st?.name || "")} <span class="count">` +
-    (st ? (st.ok ? `logger answered: ${st.records} records, ${esc(st.first)} -> ${esc(st.last)}` : `<span class="c-red">logger did not answer: ${esc(st.error)}${st.lastGood ? " - saved data up to " + esc(st.lastGood) + " kept" : ""}</span>`) : "") +
+    (st ? (st.ok ? `logger answered${st.attempts > 1 ? " on try " + st.attempts : ""}: ${st.records} records, ${esc(st.first)} -> ${esc(st.last)}` : `<span class="c-red">logger did not answer: ${esc(st.error)}${st.lastGood ? " - saved data up to " + esc(st.lastGood) + " kept" : ""}</span>`) : "") +
     (st && st.missingFields && st.missingFields.length ? ` &nbsp;<span class="c-amb">fields not in this logger's table: ${esc(st.missingFields.join(", "))}</span>` : "") + "</span>";
   const hdr = ["Time", "F T", "G RH", "H Dir", "I Spd", "J Gust", "K Precip", "L maxT", "M minT", "N maxRH", "O minRH"];
   let html = "<tr>" + hdr.map((h, i) => `<th class="${i ? "" : "l"}">${h}</th>`).join("") + "</tr>";
