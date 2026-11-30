@@ -53,3 +53,17 @@ Upload `station_hourly.php` and `station_hourly.html` to the same folder on oran
 - https://orangecore.net/YOUR-FOLDER/station_hourly.php?action=test&id=EAA  - should show `"ok":true` and 3 records
 
 If the test says it can't connect, the hosting is blocking outgoing connections to port 8000 - use the GitHub workflow instead.
+
+## Start the workflow without a token in the browser (trigger_action.php)
+
+GoDaddy blocks the loggers' port 8000, so `station_hourly.php` cannot call the loggers. Instead,
+`trigger_action.php` on orangecore.net keeps the GitHub token on the server and starts the workflow for the page.
+
+1. Upload `station_hourly.html` and `trigger_action.php` to the same folder (e.g. /met/wxchart/).
+2. Copy `trigger_config.example.php` to `trigger_config.php` in that folder and paste the token into it
+   (token: https://github.com/settings/personal-access-tokens/new - only `station-hourly`, Actions: Read and write).
+   Never commit `trigger_config.php` (it is in .gitignore).
+3. On the page, switch on **Start workflow through PHP (no token needed)** (on by default) and press GO.
+
+`trigger_action.php` only forwards: start this workflow, list its runs, show a run's steps, and read files in `data/`.
+It refuses to start a new run while one is still running.

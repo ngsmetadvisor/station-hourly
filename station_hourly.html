@@ -103,7 +103,7 @@
     <button class="btn primary" id="goBtn">GO: Fetch from stations + process</button>
     <button class="btn" id="procBtn" title="Run the checks again (e.g. after changing the days or stations to remove) without calling the stations">Re-process (no new fetch)</button>
     <button class="btn export" id="exportBtn" disabled>Export master.csv</button>
-    <label class="tg" title="On: call the loggers through station_hourly.php on this server. Off: run the GitHub workflow (needs a token)"><input type="checkbox" id="usePhp"><span class="sw"></span>Fetch through PHP (off = GitHub repo)</label>
+    <label class="tg" title="On: start the GitHub workflow through trigger_action.php on this server, which holds the token. Off: use your own token in this browser"><input type="checkbox" id="usePhp"><span class="sw"></span>Start workflow through PHP (no token needed)</label>
     <label class="tg" title="Keep the GitHub token in this browser so you are not asked again"><input type="checkbox" id="remember"><span class="sw"></span>Remember token on this computer</label>
   </div>
   <div class="controls" style="margin-top:10px">
@@ -166,8 +166,9 @@
 (function () {
 "use strict";
 /* ======================= SETTINGS ======================= */
-const PHP_FILE  = "station_hourly.php";   // used when "Fetch through PHP" is on (the PHP must be in the same folder as this page)
-let PHP_URL = "";                          // set from the switch: PHP_FILE = PHP route, "" = GitHub workflow
+const TRIGGER_PHP = "trigger_action.php";  // same folder as this page; holds the GitHub token on the server
+let viaPhp = false;                         // set from the switch
+const PHP_URL = "";                         // direct logger calls through station_hourly.php - not used (GoDaddy blocks port 8000)
 const PHP_PARALLEL = 8;                                           // stations called at the same time
 const DEFAULT_BGAN = "AWA BHA C1 F1 F3 GFA HRA L3 LGA MPA PDA POA R2 S2 SEA WAA";   // BGAN (satellite) stations - editable on the page
 const LOGGER_TIMEOUT = 20, BGAN_TIMEOUT = 45;                     // seconds to wait for a logger
@@ -215,6 +216,11 @@ function askToken() {
   return true;
 }
 function ghApi(path, method, body, accept) {
+  if (viaPhp) {          // send the call through trigger_action.php, which adds the token on the server
+    const h = { Accept: accept || "application/vnd.github+json" };
+    if (body) h["Content-Type"] = "application/json";
+    return fetch(TRIGGER_PHP + "?gh=" + encodeURIComponent(path), { method: method || "GET", headers: h, body, cache: "no-store" });
+  }
   const h = { Accept: accept || "application/vnd.github+json" };
   if (token) h.Authorization = "Bearer " + token;
   if (body) h["Content-Type"] = "application/json";
@@ -257,13 +263,13 @@ function showRange() {
     `   + ${lbl(extra)} also loaded, so the first 06:00 row gets its full 07-06 window`;
 }
 $("days").addEventListener("input", showRange); showRange();
-$("usePhp").checked = store.get("stationHourlyUsePhp", "0") === "1";
-$("usePhp").addEventListener("change", () => { store.set("stationHourlyUsePhp", $("usePhp").checked ? "1" : "0"); setRoute(); });
+$("usePhp").checked = store.get("stationHourlyViaPhp", "1") === "1";
+$("usePhp").addEventListener("change", () => { store.set("stationHourlyViaPhp", $("usePhp").checked ? "1" : "0"); setRoute(); });
 function setRoute() {
-  PHP_URL = $("usePhp").checked ? PHP_FILE : "";
-  $("remember").closest("label").style.display = PHP_URL ? "none" : "";
-  $("howHint").innerHTML = PHP_URL
-  ? `GO calls every station's logger through <code>${esc(PHP_URL)}</code> (no token needed), then checks the data. Re-process uses the last fetch, or the data saved on GitHub if nothing was fetched yet.`
+  viaPhp = $("usePhp").checked;
+  $("remember").closest("label").style.display = viaPhp ? "none" : "";
+  $("howHint").innerHTML = viaPhp
+  ? `GO starts the <b>Station hourly tables</b> workflow on GitHub through <code>${TRIGGER_PHP}</code> on this server (the token is kept there, none needed here), waits for it, then loads and checks the data.`
   : `GO starts the <b>Station hourly tables</b> workflow on GitHub, waits for it, then loads and checks the data. It needs a GitHub token with <b>Actions: Read and write</b> on <code>${REPO}</code>: <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">create one here</a>.`;
 }
 setRoute();
@@ -285,6 +291,12 @@ async function runWorkflow(records) {
   const started = Date.now();
   wfSay(`Starting workflow (reading ${records} hourly records from each logger)...`);
   let r = await ghApi(`/actions/workflows/${WF_FILE}/dispatches`, "POST", JSON.stringify({ ref: BRANCH, inputs: { records: String(records), bgan: [...bganSet()].join(" "), include_bgan: $("incBgan").checked ? "true" : "false", bgan_window: "true" } }));
+  if (viaPhp && r.status !== 204) {
+    let msg = ""; try { msg = (await r.json()).message || ""; } catch (e) {}
+    if (r.status === 404 && !msg) msg = `${TRIGGER_PHP} not found next to this page`;
+    if (r.status === 401 || r.status === 403) msg = (msg ? msg + " - " : "") + "the token in trigger_config.php needs Actions: Read and write on " + REPO;
+    throw new Error(`${TRIGGER_PHP}: ${msg || "HTTP " + r.status}`);
+  }
   if (r.status === 401 || r.status === 403) { token = ""; try { localStorage.removeItem("stationHourlyToken"); } catch (e) {}
     throw new Error(`token rejected (HTTP ${r.status}) - it needs Actions: Read and write on ${REPO}`); }
   if (r.status === 404) throw new Error(`workflow ${WF_FILE} not found in ${REPO} (or the token cannot see it)`);
@@ -312,7 +324,7 @@ async function runWorkflow(records) {
 
 /* ---------- load files from the repo ---------- */
 async function getFile(path) {
-  if (token) {
+  if (token || viaPhp) {
     const r = await ghApi(`/contents/${path}?ref=${BRANCH}`, "GET", null, "application/vnd.github.raw");
     if (r.status === 404) return null;
     if (r.ok) return r.text();
@@ -778,7 +790,7 @@ async function go(fetchFirst) {
     if (fetchFirst && PHP_URL) {
       await fetchViaPhp(records);
     } else if (fetchFirst) {
-      if (!token && !askToken()) throw new Error("no token given - nothing was fetched");
+      if (!viaPhp && !token && !askToken()) throw new Error("no token given - nothing was fetched");
       await runWorkflow(records);
       live = null;
     }
