@@ -79,6 +79,7 @@
   table.dt tr.sel td { background: #fff7d6; }
   td.m-interp { background: #dbeafe; } td.m-calm { background: #e5e7eb; } td.m-round { background: #fde7c7; } td.m-fill { background: #d9f5e3; }
   td.m-miss { background: #fde2e0; }
+  td.m-dirfill { background: #ede9fe; }
   td.m-ext { background: var(--no); color: #fff; font-weight: 700; }
   tr.newrow td { font-style: italic; }
   /* report */
@@ -190,6 +191,7 @@
       <span><span class="swc" style="background:#e5e7eb"></span>calm wind rule</span>
       <span><span class="swc" style="background:#fde7c7"></span>rounding fix</span>
       <span><span class="swc" style="background:#d9f5e3"></span>06:00 max/min filled</span>
+      <span><span class="swc" style="background:#ede9fe"></span>wind direction filled (no direction: 0 if speed &lt; 10, else previous hour)</span>
       <span><span class="swc" style="background:#fde2e0"></span>still missing</span>
       <span><span class="swc" style="background:var(--no)"></span>extreme value (T outside -50..50, RH outside 6..100, wind &gt; 100)</span>
       <span><i>italic row</i> = hour added by interpolation</span>
@@ -221,6 +223,7 @@ const COL = { stn: 0, mon: 1, day: 2, yr: 3, time: 4, T: 5, RH: 6, WD: 7, WS: 8,
 const LETTER = "ABCDEFGHIJKLMNO";
 const DAY_START_HOUR = 7;     // window 07:00 day 1 -> 06:00 day 2
 const MAX_GAP = 3;            // interpolate gaps up to this many hours
+const DIR_FILL_SPEED = 10;    // wind speed but no direction: below this -> direction 0, otherwise previous hour's direction
 const BIG_FIX = 1.0;
 const PCP_AMBER = 10, PCP_RED = 20;
 const T_LOW = -50, T_HIGH = 50, RH_LOW = 6, RH_HIGH = 100, WS_AMBER = 100, WS_RED = 150;   // RH must be 6-100
@@ -554,6 +557,28 @@ function process(texts, status, excludeSet) {
     if (r.hEmpty) hList.push({ k: key(r), msg: `${r.stn.padEnd(5)} ${when(r)}  wind speed (I) ${c[COL.WS]}, wind direction (H) empty -> ${blank(c[COL.WD]) ? "still empty" : "now " + c[COL.WD] + " (filled by interpolation / calm rule)"}` });
   }
 
+  /* ---- wind speed but no wind direction (could not be interpolated, e.g. the last hour):
+          speed < 10 -> direction 0;  speed >= 10 -> previous hour's direction ---- */
+  const dirList = [];
+  const ordered = rows.filter(r => r.ok).sort((a, b) => a.stn < b.stn ? -1 : a.stn > b.stn ? 1 : a.t - b.t);
+  const byKey = new Map(ordered.map(r => [r.stn + "|" + r.t, r]));
+  for (const r of ordered) {
+    const c = r.c, ws = num(c[COL.WS]);
+    if (ws === null || ws < 0.5 || !blank(c[COL.WD])) continue;
+    if (ws < DIR_FILL_SPEED) {
+      c[COL.WD] = "0"; r.mark[COL.WD] = "dirfill";
+      dirList.push({ k: key(r), msg: `${r.stn.padEnd(5)} ${fmtT(r.t)}  wind speed ${c[COL.WS]} (< ${DIR_FILL_SPEED}), no direction -> 0` });
+    } else {
+      const p = byKey.get(r.stn + "|" + (r.t - H)), pd = p ? num(p.c[COL.WD]) : null;
+      if (pd !== null) {
+        c[COL.WD] = p.c[COL.WD]; r.mark[COL.WD] = "dirfill";
+        dirList.push({ k: key(r), msg: `${r.stn.padEnd(5)} ${fmtT(r.t)}  wind speed ${c[COL.WS]} (>= ${DIR_FILL_SPEED}), no direction -> ${p.c[COL.WD]} (previous hour)` });
+      } else {
+        dirList.push({ k: key(r), noPrev: true, msg: `${r.stn.padEnd(5)} ${fmtT(r.t)}  wind speed ${c[COL.WS]} (>= ${DIR_FILL_SPEED}), no direction and no previous hour direction -> left blank` });
+      }
+    }
+  }
+
   /* ---- daily max/min on the 06:00 row, empty cells only ---- */
   const winKey = r => { const wd = r.t - (new Date(r.t).getUTCHours() < DAY_START_HOUR ? 24 * H : 0); return r.stn + "|" + ymd(wd); };
   const wins = new Map();
@@ -586,7 +611,7 @@ function process(texts, status, excludeSet) {
   rows.sort((a, b) => a.stn < b.stn ? -1 : a.stn > b.stn ? 1 : (a.ok ? a.t : 9e15) - (b.ok ? b.t : 9e15));
 
   return { rows, tMin, tMax, nH, byStn, interpEv, edgeEv, brokenEv, added, interpCells, calmList, fixes, tFix, rhFix,
-           pcpList, hList, extList, fillList, sixRows, tCells, rhCells, partial, unfinished, bad, exCount, excludeSet, status, srcStats, zeroList, zeroHours, emptyList, emptyHours };
+           pcpList, hList, extList, fillList, sixRows, tCells, rhCells, partial, unfinished, bad, exCount, excludeSet, status, srcStats, zeroList, zeroHours, emptyList, emptyHours, dirList };
 }
 
 /* ======================= RENDER ======================= */
@@ -824,6 +849,10 @@ function drawReport() {
   h += sec(`06:00 MAX/MIN FILLED: ${R.fillList.length} rows (${R.tCells} T cells, ${R.rhCells} RH cells)`, "", R.fillList.sort(byK).map(x => span(x.partial ? "c-mag" : "", x.msg + (x.partial ? "   <- partial" : ""))), false,
     `Window = 07:00 day before -> this 06:00. Only empty L/M/N/O cells are filled. 06:00 rows: ${R.sixRows}, partial windows: ${R.partial}, unfinished (not filled): ${R.unfinished}.`);
   h += sec(`CALM WIND: ${R.calmList.length} rows`, "", R.calmList.sort(byK).map(x => esc(x.msg)), false, "Wind speed I below 0.5: I set to 0 and wind direction H blanked. Wind speed I empty: H blanked.");
+  const dNo = R.dirList.filter(x => x.noPrev).length;
+  h += sec(`WIND DIRECTION FILLED (wind speed but no direction): ${R.dirList.length - dNo} rows${dNo ? `, ${dNo} left blank` : ""}`, dNo ? "c-amb" : "",
+    R.dirList.slice().sort(byK).map(x => span(x.noPrev ? "c-amb" : "", x.msg)), false,
+    `Direction could not be interpolated (e.g. the last hour). Speed below ${DIR_FILL_SPEED}: direction 0. Speed ${DIR_FILL_SPEED} or more: the previous hour's direction.`);
   h += sec(`ROUNDING ISSUES FIXED: ${R.fixes.length} (T: ${R.tFix}, RH: ${R.rhFix})`, R.fixes.length ? "c-amb" : "", R.fixes.sort(byK).map(x => span(x.big ? "c-mag" : "", x.msg + (x.big ? `   <- off by more than ${BIG_FIX}, check` : ""))), false,
     "An hourly value (F = T, G = RH) was outside the max/min on its own row, so it was set to that limit.");
   const ex = [...R.excludeSet].sort();
