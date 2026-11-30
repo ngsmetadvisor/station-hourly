@@ -117,6 +117,13 @@
   .spill small { font-weight: 400; opacity: .8; }
   .spill.total { background: #1d2330; color: #fff; border-color: #1d2330; }
   .spill.total.on { background: #14532d; color: #fff; border-color: #14532d; }
+  .toprow { display: flex; gap: 16px; align-items: stretch; flex-wrap: wrap; }
+  .toprow .clock { align-self: flex-start; font-size: 26px; padding: 10px 16px; min-width: 170px; }
+  .groups { flex: 1; display: flex; flex-direction: column; gap: 10px; min-width: 320px; }
+  .grp { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; background: #fbfcfd; }
+  .grp .gl { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--mute); margin-bottom: 6px; }
+  details.bganset { margin-top: 10px; font-size: 13px; }
+  details.bganset summary { cursor: pointer; color: var(--mute); }
   .hidden { display: none !important; }
 </style>
 </head>
@@ -128,30 +135,49 @@
 <main>
 
 <section class="panel">
-  <div class="controls">
-    <label class="f">Number of days (1 = today only)
-      <input type="number" id="days" value="3" min="1" max="60">
-    </label>
-    <label class="f">Stations to remove (e.g. AKA, C8, BHA)
-      <input type="text" id="exclude" placeholder="Enter = keep all">
-    </label>
+  <div class="toprow">
     <div id="clock" class="clock" title="GMT-6 (fire weather DST) - the timeline, the hour labels and all times on this page use this clock"></div>
-    <button class="btn primary" id="goBtn">GO: Fetch from stations + process</button>
-    <button class="btn" id="retryBtn" disabled title="Call again only the loggers that failed in the last fetch (BGAN stations excluded - use Fetch BGAN for those)">Retry failed</button>
-    <button class="btn" id="ghBtn" title="Don't call the stations again - load the station IP data from the last fetch (saved on GitHub) and check it. Done automatically when the page opens">Load saved data from IP</button>
-    <button class="btn" id="procBtn" title="Run the checks again on the data you last used (GitHub or dropped files), e.g. after changing the days or stations to remove">Re-process (no new fetch)</button>
-    <button class="btn export" id="exportBtn" disabled>Export master.csv</button>
-    <button class="btn danger" id="clearAllBtn" title="Clear everything loaded on this page: fetched/GitHub data, dropped files, timeline and report (nothing on GitHub is deleted)">Clear all data</button>
-    <button class="btn export" id="exportTodayBtn" disabled title="Only today's rows from 06:00 GMT-6 onward, in the master.csv format">Export today from 06:00</button>
-
+    <div class="groups">
+      <div class="grp">
+        <div class="gl">1. Fetch from the stations</div>
+        <div class="controls">
+          <label class="f">Number of days (1 = today only)
+            <input type="number" id="days" value="3" min="1" max="60">
+          </label>
+          <button class="btn primary" id="goBtn">GO: Fetch from stations + process</button>
+          <button class="btn" id="retryBtn" disabled title="Call again only the loggers that failed in the last fetch (BGAN stations excluded - use Fetch BGAN for those)">Retry failed</button>
+          <button class="btn bganbtn" id="bganBtn" disabled title="Fetch only the BGAN stations. Only allowed at :05, :20, :35 and :50 past the hour (2 minutes each)">Fetch BGAN</button>
+        </div>
+      </div>
+      <div class="grp">
+        <div class="gl">2. Load / check again (no fetch)</div>
+        <div class="controls">
+          <button class="btn" id="ghBtn" title="Don't call the stations again - load the station IP data from the last fetch (saved on GitHub) and check it. Done automatically when the page opens">Load saved data from IP</button>
+          <button class="btn" id="procBtn" title="Run the checks again on the data you last used (GitHub or dropped files), e.g. after changing the days or stations to remove">Re-process (no new fetch)</button>
+          <button class="btn danger" id="clearAllBtn" title="Clear everything loaded on this page: fetched/GitHub data, dropped files, timeline and report (nothing on GitHub is deleted)">Clear all data</button>
+        </div>
+      </div>
+      <div class="grp">
+        <div class="gl">3. Export</div>
+        <div class="controls">
+          <label class="f">Stations to remove (e.g. AKA, C8, BHA)
+            <input type="text" id="exclude" placeholder="Enter = keep all">
+          </label>
+          <button class="btn export" id="exportBtn" disabled>Export master.csv</button>
+          <button class="btn export" id="exportTodayBtn" disabled title="Only today's rows from 06:00 GMT-6 onward, in the master.csv format">Export today from 06:00</button>
+        </div>
+      </div>
+    </div>
   </div>
-  <div class="controls" style="margin-top:10px">
-    <label class="f" style="flex:1;min-width:320px">BGAN (satellite) stations - edit the list, it is saved in this browser
-      <input type="text" id="bgan" style="width:100%">
-    </label>
-    <button class="btn bganbtn" id="bganBtn" disabled title="Fetch only the BGAN stations. Only allowed at :05, :20, :35 and :50 past the hour (2 minutes each)">Fetch BGAN</button>
-    <button class="btn" id="bganReset" title="Put the list back to the default">Reset list</button>
-  </div>
+  <details class="bganset">
+    <summary>BGAN station list (saved in this browser)</summary>
+    <div class="controls" style="margin-top:6px">
+      <label class="f" style="flex:1;min-width:320px">BGAN (satellite) stations - edit the list
+        <input type="text" id="bgan" style="width:100%">
+      </label>
+      <button class="btn" id="bganReset" title="Put the list back to the default">Reset list</button>
+    </div>
+  </details>
   <div class="pills" id="srcPills"></div>
   <div class="hint" id="failHint"></div>
   <div class="hint" id="bganHint"></div>
