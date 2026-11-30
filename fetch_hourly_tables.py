@@ -64,6 +64,11 @@ FIELD_MAP = [
 ]
 HEADER = ["Stn", "Mon", "Day", "Year", "Time"] + [c for c, _, _ in FIELD_MAP]
 
+# Times: the loggers keep MST (UTC-7). Everything saved here is in GMT-6 (fire weather DST),
+# so each logger timestamp is moved forward this many hours (logger 13:00 -> 14:00 GMT-6).
+DATA_TZ = "GMT-6"
+LOGGER_TO_DATA_HOURS = 1
+
 
 # ---------------- stations ----------------
 def web_port(web_url):
@@ -188,7 +193,7 @@ def to_master_rows(stn, header, rows):
         if not r:
             continue
         try:
-            t = datetime.strptime(r[0].strip()[:19], "%Y-%m-%d %H:%M:%S")
+            t = datetime.strptime(r[0].strip()[:19], "%Y-%m-%d %H:%M:%S") + timedelta(hours=LOGGER_TO_DATA_HOURS)
         except ValueError:
             continue
         if t.minute or t.second:          # hourly table should be on the hour; skip anything else
@@ -263,7 +268,43 @@ def write_day(d, rows):
             w.writerow(rows[k])
 
 
+def migrate_tz():
+    """One-off: files saved before the switch to GMT-6 are in logger time (MST); move them +1 hour."""
+    sp = os.path.join(DATA_DIR, "status.json")
+    if not os.path.exists(sp):
+        return
+    try:
+        with open(sp, encoding="utf-8") as f:
+            st = json.load(f)
+    except Exception:
+        return
+    if st.get("tz") == DATA_TZ:
+        return
+    names = [n for n in os.listdir(DATA_DIR) if re.match(r"^\d{4}-\d{2}-\d{2}\.csv$", n)]
+    moved = {}
+    for n in names:
+        with open(os.path.join(DATA_DIR, n), newline="", encoding="utf-8") as f:
+            for r in csv.reader(f):
+                if len(r) < 5 or r[0] == "Stn":
+                    continue
+                try:
+                    t = datetime.strptime("%s %s %s %s" % (r[1], r[2], r[3], r[4][:2]), "%b %d %Y %H")
+                except ValueError:
+                    continue
+                t += timedelta(hours=LOGGER_TO_DATA_HOURS)
+                r[1], r[2], r[3], r[4] = MONTHS[t.month - 1], str(t.day), str(t.year), t.strftime("%H:00")
+                moved.setdefault(t.date(), {})[(r[0], r[4])] = r
+        os.remove(os.path.join(DATA_DIR, n))
+    for d, rows in moved.items():
+        write_day(d, rows)
+    st["tz"] = DATA_TZ
+    with open(sp, "w", encoding="utf-8") as f:
+        json.dump(st, f, indent=1)
+    print("Moved %d saved day file(s) from MST to %s" % (len(names), DATA_TZ))
+
+
 def main():
+    migrate_tz()
     stations = load_stations()
     if ONLY_BGAN:
         stations = [s for s in stations if s["id"] in BGAN]
@@ -358,6 +399,7 @@ def main():
         "retry_at": datetime.now(timezone.utc).isoformat(timespec="seconds") if ONLY_IDS else old.get("retry_at", ""),
         "bgan_fetched_at": datetime.now(timezone.utc).isoformat(timespec="seconds") if ONLY_BGAN else old.get("bgan_fetched_at", ""),
         "records": RECORDS,
+        "tz": DATA_TZ,
         "bgan": sorted(BGAN),
         "includeBgan": INCLUDE_BGAN,
         "fieldMap": {c: names for c, _, names in FIELD_MAP},

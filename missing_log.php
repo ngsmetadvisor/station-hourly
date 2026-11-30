@@ -1,11 +1,15 @@
 <?php
 /*
- * missing_log.php - server log for the "Daily missing stations" part of stationvalidation.html
- * Keeps the station list and one record per day (which stations were missing) in missing_log.json
- * in this folder. Put it in the same folder as stationvalidation.html.
+ * missing_log.php - shared server log for the "Daily missing stations" part of stationvalidation.html
+ * (same folder as the page). Kept in missing_log.json, so every computer sees the same list and log.
  *
- *   GET  missing_log.php?action=get        -> the whole log
- *   POST missing_log.php?action=save       body: { "list": {...} (optional), "days": { "YYYY-MM-DD": {...} } (optional) }
+ *   GET  missing_log.php?action=get
+ *   POST missing_log.php?action=save   body: { "list": {...}, "seen": { "YYYY-MM-DD": { "ID": "source", ... } } }   (both optional)
+ *
+ * "seen" is MERGED: a station seen on a day by any source (logger data at 06/12 GMT-6, a dropped CSV,
+ * a FIRES export) from any computer stays seen for that day. Nothing ever un-sees a station.
+ * "checked" = which sources checked a day ("FIRES" covers every station);
+ * "cover"   = for automatic checks, which stations that check could see (merged).
  */
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
@@ -13,39 +17,40 @@ header('Cache-Control: no-store');
 $file = __DIR__ . '/missing_log.json';
 
 function fail($code, $msg) { http_response_code($code); echo json_encode(['message' => $msg]); exit; }
-function load_log($file) {
-    $log = ['list' => null, 'days' => new stdClass()];
-    if (is_file($file)) {
-        $d = json_decode(file_get_contents($file), true);
-        if (is_array($d)) {
-            $log['list'] = isset($d['list']) ? $d['list'] : null;
-            $log['days'] = isset($d['days']) && $d['days'] ? $d['days'] : new stdClass();
-        }
+function clean_id($s) { $s = strtoupper(trim((string) $s)); return preg_match('/^[A-Z0-9]{1,10}$/', $s) ? $s : null; }
+function clean_txt($s, $n = 60) { return substr(preg_replace('/[^\w .,:\/()+\-]/u', '', (string) $s), 0, $n); }
+function read_log($raw) {
+    $d = json_decode($raw, true);
+    $log = ['list' => null, 'seen' => [], 'checked' => [], 'cover' => []];
+    if (is_array($d)) {
+        $log['cover'] = isset($d['cover']) && is_array($d['cover']) ? $d['cover'] : [];
+        $log['list'] = isset($d['list']) ? $d['list'] : null;
+        $log['seen'] = isset($d['seen']) && is_array($d['seen']) ? $d['seen'] : [];
+        $log['checked'] = isset($d['checked']) && is_array($d['checked']) ? $d['checked'] : [];
     }
     return $log;
 }
-function clean_id($s) { $s = strtoupper(trim((string) $s)); return preg_match('/^[A-Z0-9]{1,10}$/', $s) ? $s : null; }
-function clean_txt($s, $n = 60) { return substr(preg_replace('/[^\w .:\/()+\-]/u', '', (string) $s), 0, $n); }
+function out_log($log) {
+    return json_encode(['list' => $log['list'], 'seen' => $log['seen'] ?: new stdClass(), 'checked' => $log['checked'] ?: new stdClass(),
+                        'cover' => $log['cover'] ?: new stdClass()], JSON_PRETTY_PRINT);
+}
 
 $action = isset($_GET['action']) ? $_GET['action'] : 'get';
 
-if ($action === 'get') { echo json_encode(load_log($file)); exit; }
+if ($action === 'get') { echo out_log(read_log(is_file($file) ? file_get_contents($file) : '')); exit; }
 
 if ($action === 'save' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     $raw = file_get_contents('php://input');
-    if (strlen($raw) > 2000000) fail(413, 'too large');
+    if (strlen($raw) > 3000000) fail(413, 'too large');
     $in = json_decode($raw, true);
     if (!is_array($in)) fail(400, 'bad JSON');
 
     $fh = fopen($file, 'c+');
     if (!$fh) fail(500, 'cannot write missing_log.json in this folder');
     flock($fh, LOCK_EX);
-    $cur = stream_get_contents($fh);
-    $log = ['list' => null, 'days' => []];
-    $d = json_decode($cur, true);
-    if (is_array($d)) { $log['list'] = isset($d['list']) ? $d['list'] : null; $log['days'] = isset($d['days']) && is_array($d['days']) ? $d['days'] : []; }
+    $log = read_log(stream_get_contents($fh));
 
-    // new station list (from a dropped Excel file)
+    // station list (from the Daily_Missing_Stations .xlsx)
     if (isset($in['list']['stations']) && is_array($in['list']['stations'])) {
         $st = [];
         foreach ($in['list']['stations'] as $s) {
@@ -55,28 +60,48 @@ if ($action === 'save' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                      'excelStatus' => clean_txt(isset($s['excelStatus']) ? $s['excelStatus'] : '', 20),
                      'lastReported' => clean_txt(isset($s['lastReported']) ? $s['lastReported'] : '', 30)];
         }
-        if (count($st) > 0) $log['list'] = ['stations' => $st, 'source' => clean_txt(isset($in['list']['source']) ? $in['list']['source'] : '', 120),
-                                            'savedAt' => gmdate('c')];
+        if ($st) $log['list'] = ['stations' => $st, 'source' => clean_txt(isset($in['list']['source']) ? $in['list']['source'] : '', 120), 'savedAt' => gmdate('c')];
     }
-    // daily records
-    if (isset($in['days']) && is_array($in['days'])) {
-        foreach ($in['days'] as $date => $rec) {
-            if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) || !is_array($rec)) continue;
-            $miss = [];
-            foreach ((isset($rec['missing']) && is_array($rec['missing']) ? $rec['missing'] : []) as $m) { $m = clean_id($m); if ($m) $miss[] = $m; }
-            $log['days'][$date] = ['missing' => $miss, 'reported' => (int) (isset($rec['reported']) ? $rec['reported'] : 0),
-                                   'total' => (int) (isset($rec['total']) ? $rec['total'] : 0),
-                                   'file' => clean_txt(isset($rec['file']) ? $rec['file'] : '', 120), 'savedAt' => gmdate('c')];
+    // stations seen per day - merged with what is already there
+    if (isset($in['seen']) && is_array($in['seen'])) {
+        foreach ($in['seen'] as $date => $ids) {
+            if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) || !is_array($ids)) continue;
+            if (!isset($log['seen'][$date]) || !is_array($log['seen'][$date])) $log['seen'][$date] = [];
+            foreach ($ids as $id => $src) {
+                $id = clean_id($id); if (!$id) continue;
+                $src = clean_txt($src, 30);
+                $have = isset($log['seen'][$date][$id]) ? explode(', ', $log['seen'][$date][$id]) : [];
+                if ($src !== '' && !in_array($src, $have, true)) $have[] = $src;
+                $log['seen'][$date][$id] = implode(', ', array_filter($have));
+            }
         }
-        ksort($log['days']);
-        // keep about 13 months
-        $cut = gmdate('Y-m-d', time() - 400 * 86400);
-        foreach (array_keys($log['days']) as $k) if ($k < $cut) unset($log['days'][$k]);
     }
+    // which days were checked, and by what
+    if (isset($in['checked']) && is_array($in['checked'])) {
+        foreach ($in['checked'] as $date => $src) {
+            if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) continue;
+            $have = isset($log['checked'][$date]) ? explode(', ', $log['checked'][$date]) : [];
+            $src = clean_txt($src, 40);
+            if ($src !== '' && !in_array($src, $have, true)) $have[] = $src;
+            $log['checked'][$date] = implode(', ', array_filter($have));
+        }
+    }
+    if (isset($in['cover']) && is_array($in['cover'])) {
+        foreach ($in['cover'] as $date => $ids) {
+            if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) || !is_array($ids)) continue;
+            $have = isset($log['cover'][$date]) && is_array($log['cover'][$date]) ? $log['cover'][$date] : [];
+            foreach ($ids as $id) { $id = clean_id($id); if ($id && !in_array($id, $have, true)) $have[] = $id; }
+            sort($have);
+            $log['cover'][$date] = $have;
+        }
+    }
+    $cut = gmdate('Y-m-d', time() - 400 * 86400);
+    foreach (['seen', 'checked', 'cover'] as $k) { ksort($log[$k]); foreach (array_keys($log[$k]) as $d) if ($d < $cut) unset($log[$k][$d]); }
+
     ftruncate($fh, 0); rewind($fh);
-    fwrite($fh, json_encode(['list' => $log['list'], 'days' => $log['days'] ?: new stdClass()], JSON_PRETTY_PRINT));
+    fwrite($fh, out_log($log));
     fflush($fh); flock($fh, LOCK_UN); fclose($fh);
-    echo json_encode(['ok' => true, 'days' => count($log['days'])]);
+    echo json_encode(['ok' => true]);
     exit;
 }
 fail(400, 'use ?action=get or POST ?action=save');

@@ -123,14 +123,14 @@
     <label class="f">Stations to remove (e.g. AKA, C8, BHA)
       <input type="text" id="exclude" placeholder="Enter = keep all">
     </label>
-    <div id="clock" class="clock" title="Logger time (MST, UTC-7) - the timeline and the hour labels use this clock"></div>
+    <div id="clock" class="clock" title="GMT-6 (fire weather DST) - the timeline, the hour labels and all times on this page use this clock"></div>
     <button class="btn primary" id="goBtn">GO: Fetch from stations + process</button>
     <button class="btn" id="retryBtn" disabled title="Call again only the loggers that failed in the last fetch (BGAN stations excluded - use Fetch BGAN for those)">Retry failed</button>
     <button class="btn" id="ghBtn" title="Don't call the stations - load the data the workflow already saved on GitHub and check it">Load saved data from GitHub</button>
     <button class="btn" id="procBtn" title="Run the checks again on the data you last used (GitHub or dropped files), e.g. after changing the days or stations to remove">Re-process (no new fetch)</button>
     <button class="btn export" id="exportBtn" disabled>Export master.csv</button>
     <button class="btn danger" id="clearAllBtn" title="Clear everything loaded on this page: fetched/GitHub data, dropped files, timeline and report (nothing on GitHub is deleted)">Clear all data</button>
-    <button class="btn export" id="exportTodayBtn" disabled title="Only today's rows from 06:00 (logger time, MST) onward, in the master.csv format">Export today from 06:00</button>
+    <button class="btn export" id="exportTodayBtn" disabled title="Only today's rows from 06:00 GMT-6 onward, in the master.csv format">Export today from 06:00</button>
 
   </div>
   <div class="controls" style="margin-top:10px">
@@ -210,11 +210,12 @@
 </div>
 
 <section class="panel" id="msPanel" style="margin-top:24px;border-top:4px solid #1d2330">
-  <h2>Daily missing stations (FIRES) <span class="count" id="msListInfo">loading station list...</span></h2>
+  <h2>Daily missing / broken stations <span class="count" id="msListInfo">loading station list...</span></h2>
+  <div class="hint" style="margin:0 0 8px">A station counts as <b>seen</b> on a day if it has data at <b>06:00 or 12:00 GMT-6</b> in anything loaded on this page
+    (GitHub logger data or dropped CSVs - checked automatically) or is in a <b>FIRES export</b> dropped below - from any computer. Seen stations are never missing or broken for that day.
+    A station not seen for more than <span id="msBrokenDays"></span> checked days in a row is <b>BROKEN</b>. The station list and the log are kept on the server (<code>missing_log.php</code>), shared by all computers.</div>
   <div id="msDrop" class="msdrop">
-    <b>Drop the FIRES export (.txt)</b> - and the <b>Daily_Missing_Stations .xlsx</b> if the station list has changed - or click to choose
-    <div class="hint" style="margin-top:4px">Without an Excel file the station list saved on the server is used. Each day's result is logged on the server
-      (<code>missing_log.php</code>). A station missing more than <span id="msBrokenDays"></span> days in a row is marked BROKEN.</div>
+    <b>Manual check: drop the FIRES export (.txt)</b> - and the <b>Daily_Missing_Stations .xlsx</b> to update the station list - or click to choose
     <input type="file" id="msFile" accept=".txt,.csv,.tsv,.xlsx,.xls" multiple class="hidden">
   </div>
   <div class="filebar"><div id="msStatus"></div>
@@ -238,7 +239,7 @@ const DEFAULT_BGAN = "AWA BHA C1 F1 F3 GFA HRA L3 LGA MPA PDA POA R2 S2 SEA WAA"
 const LOGGER_TIMEOUT = 20, BGAN_TIMEOUT = 45;                     // seconds to wait for a logger
 const BGAN_MINUTES = [5, 20, 35, 50];   // BGAN stations may only be called in these minutes past the hour...
 const BGAN_WINDOW_LEN = 2;              // ...and this many minutes after (05-06, 20-21, 35-36, 50-51)
-const LOGGER_UTC_OFFSET = -7;           // the loggers' clock: MST (UTC-7) all year; record "14:00" = the hour 13:00-14:00
+const LOGGER_UTC_OFFSET = -6;           // all times on this page are GMT-6 (fire weather DST); the workflow saves logger data in GMT-6 too
 const TOKEN_PHP = "trigger_action.php";     // same folder as this page; adds the GitHub token (kept in trigger_config.php on the server)
 const REPO      = "ngsmetadvisor/station-hourly";
 const WF_FILE   = "station_hourly.yml";
@@ -313,11 +314,11 @@ function tick() {
     const nTxt = `${pad2(nl.getUTCHours())}:${pad2(nl.getUTCMinutes())}`;     // shown in logger time, like the clock
     if (toGo <= 120000) cls = toGo <= 30000 ? "alert" : "warn";
     btnTxt = toGo <= 120000 ? `BGAN opens in ${mmss(toGo)}` : `Fetch BGAN (next ${nTxt})`;
-    hint = `BGAN stations are only fetched with the Fetch BGAN button, at :05, :20, :35 and :50 (2 minutes each). Next window ${nTxt} MST (in ${mmss(toGo)}).`;
+    hint = `BGAN stations are only fetched with the Fetch BGAN button, at :05, :20, :35 and :50 (2 minutes each). Next window ${nTxt} GMT-6 (in ${mmss(toGo)}).`;
   }
   const c = $("clock");
   c.className = "clock " + cls;
-  c.innerHTML = `${pad2(lg.getUTCHours())}:${pad2(lg.getUTCMinutes())}:${pad2(lg.getUTCSeconds())}<small>logger time (MST) &middot; ${MONTHS[lg.getUTCMonth()]} ${lg.getUTCDate()}</small>`;
+  c.innerHTML = `${pad2(lg.getUTCHours())}:${pad2(lg.getUTCMinutes())}:${pad2(lg.getUTCSeconds())}<small>GMT-6 &middot; ${MONTHS[lg.getUTCMonth()]} ${lg.getUTCDate()}</small>`;
   const b = $("bganBtn");
   b.textContent = btnTxt;
   b.disabled = !open || busy;
@@ -652,7 +653,7 @@ function drawTimeline() {
   // map station -> hour index -> row
   const at = new Map();
   for (const r of R.rows) if (r.ok) { let m = at.get(r.stn); if (!m) { m = new Map(); at.set(r.stn, m); } m.set(Math.round((r.t - R.tMin) / H), r); }
-  // The grid runs up to the hour now being recorded on the loggers' clock (MST): the last column is that
+  // The grid runs up to the hour now being recorded on the GMT-6 clock: the last column is that
   // in-progress hour (empty), and hours after the last fetch show as "not fetched yet".
   const lgNow = loggerNow();
   const doneH = Math.floor(lgNow / H) * H;          // last complete record, e.g. 13:00 at 13:39
@@ -704,7 +705,7 @@ function drawTimeline() {
   const lastDataI = Math.round((R.tMax - R.tMin) / H);
   const nfH = live ? Math.max(0, Math.round((doneH - R.tMax) / H)) : 0;
   $("availCount").innerHTML = live
-    ? `Logger time now ${fmtT(lgNow).slice(0, 11)}${pad2(new Date(lgNow).getUTCHours())}:${pad2(new Date(lgNow).getUTCMinutes())} (MST) - recording ${fmtT(nowRec).slice(11)} &nbsp;|&nbsp; latest data ${fmtT(R.tMax)}: ${counts[lastDataI]} of ${nS} stations` +
+    ? `Now ${fmtT(lgNow).slice(0, 11)}${pad2(new Date(lgNow).getUTCHours())}:${pad2(new Date(lgNow).getUTCMinutes())} (GMT-6) - recording ${fmtT(nowRec).slice(11)} &nbsp;|&nbsp; latest data ${fmtT(R.tMax)}: ${counts[lastDataI]} of ${nS} stations` +
       (nfH > 0 ? ` &nbsp;|&nbsp; <b class="c-amb">${nfH} h not fetched yet - press GO</b>` : ` &nbsp;|&nbsp; <span class="c-grn">up to date</span>`)
     : `Latest hour ${fmtT(R.tMax)}: ${counts[nT - 1]} of ${nS} stations with data`;
   grid = { list, at, mL, cw, RHt, nT, W };
@@ -910,7 +911,7 @@ function download(rows, name) {
 $("exportBtn").addEventListener("click", () => { if (R) download(R.rows, "master.csv"); });
 $("exportTodayBtn").addEventListener("click", () => {
   if (!R) return;
-  const from = todayNaive() + 6 * H;                         // today 06:00, logger time (MST)
+  const from = todayNaive() + 6 * H;                         // today 06:00 GMT-6
   const rows = R.rows.filter(r => r.ok && r.t >= from);
   if (!rows.length) { alert(`No rows from ${fmtT(from)} onward in the loaded data - press GO or Load saved data first.`); return; }
   download(rows, `master_${ymd(from)}_from06.csv`);
@@ -1025,6 +1026,7 @@ async function processDropped() {
   drawCards(); drawTimeline(); drawReport();
   if (selStn && grid && grid.list.includes(selStn)) drawDetail(); else $("detailPanel").classList.add("hidden");
   showFailed();
+  msAutoCheck();
 }
 
 /* ---------- main flow ---------- */
@@ -1052,6 +1054,7 @@ async function loadAndProcess() {
   drawCards(); drawTimeline(); drawReport();
   if (selStn) drawDetail();
   wfSayMaybe(`Loaded ${texts.length} day file(s), ${R.rows.length.toLocaleString()} rows.`);
+  msAutoCheck();
 }
 function wfSayMaybe(m) { if (!$("wfPanel").classList.contains("hidden")) wfSay(m); }
 
@@ -1109,13 +1112,14 @@ $("bganBtn").addEventListener("click", () => { if (inBganWindow()) go(true, fals
 let rt; window.addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => { if (R) drawTimeline(); }, 200); });
 
 
-/* ======================= DAILY MISSING STATIONS (FIRES export + station list) ======================= */
-const MS_PHP = "missing_log.php";        // server log, same folder as this page
-const MS_BROKEN_DAYS = 3;               // missing MORE than this many days in a row -> BROKEN
+/* ======================= DAILY MISSING / BROKEN STATIONS ======================= */
+// One shared log on the server: per day, which stations were SEEN and by what (logger 06, logger 12, csv 06, csv 12, FIRES).
+const MS_PHP = "missing_log.php";        // same folder as this page
+const MS_BROKEN_DAYS = 3;               // not seen on MORE than this many checked days in a row -> BROKEN
 const MS_HISTORY_DAYS = 14;             // days shown in the history strip
-let msLog = { list: null, days: {} };   // from the server (or this browser if the server log is not there)
-let msServer = true;
-let msLast = null;                      // last result, for export
+const MS_HOURS = [6, 12];               // hours (GMT-6) checked automatically
+let msLog = { list: null, seen: {}, checked: {}, cover: {} };
+let msServer = true, msLast = null, msNotInList = [];
 $("msBrokenDays").textContent = MS_BROKEN_DAYS;
 
 async function msLoadLog() {
@@ -1123,33 +1127,42 @@ async function msLoadLog() {
     const r = await fetch(MS_PHP + "?action=get", { cache: "no-store" });
     if (!r.ok) throw new Error("HTTP " + r.status);
     const d = await r.json();
-    msLog = { list: d.list || null, days: d.days && !Array.isArray(d.days) ? d.days : {} };
+    const obj = v => v && !Array.isArray(v) ? v : {};
+    msLog = { list: d.list || null, seen: obj(d.seen), checked: obj(d.checked), cover: obj(d.cover) };
     msServer = true;
   } catch (e) {
     msServer = false;
-    try { msLog = JSON.parse(localStorage.getItem("stationHourlyMissingLog") || "null") || { list: null, days: {} }; } catch (x) { msLog = { list: null, days: {} }; }
+    try { msLog = JSON.parse(localStorage.getItem("stationValidationLog") || "null") || { list: null, seen: {}, checked: {}, cover: {} }; } catch (x) { msLog = { list: null, seen: {}, checked: {}, cover: {} }; }
+    msLog.cover = msLog.cover || {};
   }
   msShowListInfo();
 }
+// merge locally the same way the server does, then send; reload from the server so other computers' entries show too
 async function msSave(part) {
   if (part.list) msLog.list = { ...part.list, savedAt: new Date().toISOString() };
-  if (part.days) Object.assign(msLog.days, part.days);
+  for (const [d, ids] of Object.entries(part.seen || {})) {
+    const day = msLog.seen[d] || (msLog.seen[d] = {});
+    for (const [id, src] of Object.entries(ids)) { const have = day[id] ? day[id].split(", ") : []; if (!have.includes(src)) have.push(src); day[id] = have.join(", "); }
+  }
+  for (const [d, ids] of Object.entries(part.cover || {})) { const have = new Set(msLog.cover[d] || []); ids.forEach(x => have.add(x)); msLog.cover[d] = [...have].sort(); }
+  for (const [d, src] of Object.entries(part.checked || {})) { const have = msLog.checked[d] ? msLog.checked[d].split(", ") : []; if (!have.includes(src)) have.push(src); msLog.checked[d] = have.join(", "); }
   if (msServer) {
     try {
       const r = await fetch(MS_PHP + "?action=save", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(part) });
       if (!r.ok) throw new Error("HTTP " + r.status);
+      await msLoadLog();
       return "server";
     } catch (e) { msServer = false; }
   }
-  try { localStorage.setItem("stationHourlyMissingLog", JSON.stringify(msLog)); } catch (e) {}
+  try { localStorage.setItem("stationValidationLog", JSON.stringify(msLog)); } catch (e) {}
   return "browser";
 }
 function msShowListInfo() {
   const L = msLog.list;
   $("msListInfo").innerHTML = (L && L.stations && L.stations.length
     ? `Station list: <b>${L.stations.length}</b> stations from ${esc(L.source || "?")} (saved ${esc((L.savedAt || "").slice(0, 10))})`
-    : `<span class="c-red">No station list saved yet - drop the Daily_Missing_Stations .xlsx once</span>`) +
-    ` &nbsp;|&nbsp; log: ${Object.keys(msLog.days).length} day(s) ${msServer ? "on the server" : '<span class="c-amb">in this browser only (missing_log.php not found)</span>'}`;
+    : `<span class="c-red">No station list yet - drop the Daily_Missing_Stations .xlsx once</span>`) +
+    ` &nbsp;|&nbsp; log: ${Object.keys(msLog.checked).length} day(s) ${msServer ? "on the server (shared)" : '<span class="c-amb">in this browser only (missing_log.php not found)</span>'}`;
 }
 
 // --- Excel: station list from the "Stations" sheet (A = ID, F = type, G = BROKEN, J = last reported date)
@@ -1175,8 +1188,7 @@ function msParseXlsx(buf) {
   }
   return out;
 }
-
-// --- FIRES export: tab (or comma) separated, header with station_id and weather_date
+// --- FIRES export: header with station_id and weather_date
 function msParseFires(text) {
   const lines = text.split(/\r?\n/).filter(l => l.trim());
   if (!lines.length) return null;
@@ -1190,10 +1202,44 @@ function msParseFires(text) {
     const c = ln.split(d), id = (c[iS] || "").trim().toUpperCase(), wd = (c[iD] || "").trim();
     const m = /^(\d{4}-\d{2}-\d{2})/.exec(wd);
     if (!id || !m) continue;
-    if (!byDate.has(m[1])) byDate.set(m[1], { ids: new Set(), times: new Set() });
-    byDate.get(m[1]).ids.add(id); byDate.get(m[1]).times.add(wd.slice(11, 16));
+    if (!byDate.has(m[1])) byDate.set(m[1], new Set());
+    byDate.get(m[1]).add(id);
   }
   return byDate;
+}
+
+// --- automatic check from the data loaded on the page (GitHub logger data and dropped CSVs)
+async function msAutoCheck() {
+  if (!R || !R.rows.length) return;
+  const seen = {}, checked = {}, now = nowNaive();
+  for (const r of R.rows) {
+    if (!r.ok || !r.orig || !r.orig.some(Boolean)) continue;          // must have real (not interpolated) data
+    const hr = new Date(r.t).getUTCHours();
+    if (!MS_HOURS.includes(hr)) continue;
+    const d = ymd(r.t), src = (r.grp === "github" ? "logger " : "csv ") + pad2(hr);
+    (seen[d] || (seen[d] = {}))[r.stn.toUpperCase()] = src;
+  }
+  // a day/hour counts as checked when the loaded data covers it (and it is not in the future)
+  for (let t = Math.floor(R.tMin / (24 * H)) * 24 * H; t <= R.tMax; t += 24 * H) {
+    for (const hr of MS_HOURS) {
+      const tt = t + hr * H;
+      if (tt >= R.tMin && tt <= R.tMax && tt <= now) checked[ymd(t)] = lastSource === "github" ? "logger" : lastSource === "drop" ? "csv" : "logger+csv";
+    }
+  }
+  for (const d of Object.keys(seen)) if (!checked[d]) delete seen[d];
+  if (!Object.keys(checked).length) return;
+  // which stations this check could see: loggers that were called (answered or not) + stations in dropped files
+  const cov = new Set();
+  for (const [id, s] of Object.entries(R.status?.stations || {})) if (!s.skipped) cov.add(id.toUpperCase());
+  for (const src of R.srcStats || []) if (src.kind !== "github") src.stns.forEach(x => cov.add(x));
+  const cover = {}; for (const d of Object.keys(checked)) cover[d] = [...cov];
+  await msSave({ seen, checked, cover });
+  msShowListInfo();
+  msRender(msLatest());
+}
+function msLatest() {
+  const today = ymd(todayNaive());
+  return msLog.checked[today] ? today : Object.keys(msLog.checked).sort().pop();
 }
 
 const msDropEl = $("msDrop");
@@ -1207,37 +1253,37 @@ async function msHandle(files) {
   const st = $("msStatus");
   const xl = [...files].filter(f => /\.xlsx?$/i.test(f.name)), tx = [...files].filter(f => !/\.xlsx?$/i.test(f.name));
   try {
+    let msg = "";
     if (xl.length) {
       st.textContent = "Reading the Excel station list...";
       await msLoadXlsxLib();
       const list = msParseXlsx(await xl[0].arrayBuffer());
       if (!list.length) throw new Error(`no stations found in ${xl[0].name} (sheet "Stations", column A)`);
       const where = await msSave({ list: { stations: list, source: xl[0].name } });
-      st.innerHTML = `<span class="c-grn">Station list updated: ${list.length} stations from ${esc(xl[0].name)} (saved in the ${where}).</span>`;
-      msShowListInfo();
+      msg += `Station list updated: ${list.length} stations from ${esc(xl[0].name)} (saved in the ${where}). `;
     }
-    if (!tx.length) { if (!xl.length) st.textContent = "Nothing to read."; else if (msLast) msRender(msLast.date); return; }
-    if (!msLog.list || !msLog.list.stations?.length) throw new Error("no station list yet - drop the Daily_Missing_Stations .xlsx together with the .txt");
-    const all = new Map(); let names = [];
-    for (const f of tx) {
-      const byDate = msParseFires(await f.text());
-      if (!byDate) throw new Error(`${f.name}: no station_id / weather_date columns found`);
-      for (const [dt, v] of byDate) { if (!all.has(dt)) all.set(dt, { ids: new Set(), times: new Set() }); v.ids.forEach(x => all.get(dt).ids.add(x)); v.times.forEach(x => all.get(dt).times.add(x)); }
-      names.push(f.name);
+    if (tx.length) {
+      const seen = {}, checked = {}, names = [];
+      msNotInList = [];
+      const listIds = new Set((msLog.list?.stations || []).map(s => s.id));
+      for (const f of tx) {
+        const byDate = msParseFires(await f.text());
+        if (!byDate) throw new Error(`${f.name}: no station_id / weather_date columns found`);
+        for (const [d, ids] of byDate) {
+          const day = seen[d] || (seen[d] = {});
+          ids.forEach(id => { day[id] = "FIRES"; if (listIds.size && !listIds.has(id)) msNotInList.push(id); });
+          checked[d] = "FIRES";
+        }
+        names.push(f.name);
+      }
+      if (!Object.keys(checked).length) throw new Error("no rows with a weather_date found");
+      const where = await msSave({ seen, checked });
+      msNotInList = [...new Set(msNotInList)].sort();
+      msg += `Read ${esc(names.join(", "))}: ${Object.keys(checked).sort().join(", ")} logged in the ${where}.`;
     }
-    if (!all.size) throw new Error("no rows with a weather_date found");
-    const listIds = msLog.list.stations.map(s => s.id);
-    const days = {};
-    for (const [dt, v] of all) {
-      const missing = listIds.filter(id => !v.ids.has(id));
-      days[dt] = { missing, reported: listIds.length - missing.length, total: listIds.length, file: names.join(", ") };
-    }
-    const where = await msSave({ days });
-    const latest = [...all.keys()].sort().pop();
-    msLast = { date: latest, notInList: [...all.get(latest).ids].filter(id => !listIds.includes(id)).sort(), times: [...all.get(latest).times].sort() };
-    st.innerHTML = `<span class="c-grn">Read ${esc(names.join(", "))}: ${[...all.keys()].sort().join(", ")} logged in the ${where}.</span>`;
+    st.innerHTML = `<span class="c-grn">${msg || "Nothing to read."}</span>`;
     msShowListInfo();
-    msRender(latest);
+    const k = msLatest(); if (k) msRender(k);
   } catch (e) {
     st.innerHTML = `<span class="c-red">${esc(e.message)}</span>`;
   }
@@ -1245,63 +1291,68 @@ async function msHandle(files) {
 }
 
 function msRender(date) {
-  const L = msLog.list.stations, days = msLog.days, rec = days[date];
-  if (!rec) return;
+  if (!date || !msLog.list?.stations?.length) return;
+  const L = msLog.list.stations, seenAll = msLog.seen, checked = msLog.checked;
   const DAY = 86400000, d0 = Date.parse(date + "T00:00:00Z");
   const dayStr = k => new Date(d0 - k * DAY).toISOString().slice(0, 10);
-  const missToday = new Set(rec.missing);
+  const isSeen = (d, id) => !!(seenAll[d] && seenAll[d][id]);
+  // a day counts for a station if a FIRES export covered it, or an automatic check could see that station
+  const covSet = {}; for (const [d, ids] of Object.entries(msLog.cover || {})) covSet[d] = new Set(ids);
+  const isChecked = (d, id) => !!checked[d] && (/FIRES/.test(checked[d]) || (covSet[d] && covSet[d].has(id)) || isSeen(d, id));
   const rows = L.map(s => {
-    // consecutive missing days, counting back from this date over logged days
-    let run = 0;
-    for (let k = 0; k < 400; k++) { const r = days[dayStr(k)]; if (!r || !r.missing.includes(s.id)) break; run++; }
-    let lastRep = "";
-    for (let k = 0; k < 400; k++) { const r = days[dayStr(k)]; if (r && !r.missing.includes(s.id)) { lastRep = dayStr(k); break; } }
-    if (!lastRep && s.lastReported) lastRep = s.lastReported + " (Excel)";
-    const status = !missToday.has(s.id) ? "OK" : run > MS_BROKEN_DAYS ? "BROKEN" : "MISSING";
+    let run = 0;                                    // checked days in a row without the station being seen
+    for (let k = 0; k < 400; k++) { const d = dayStr(k); if (!isChecked(d, s.id) || isSeen(d, s.id)) break; run++; }
+    let lastSeen = "";
+    for (let k = 0; k < 400; k++) { const d = dayStr(k); if (isSeen(d, s.id)) { lastSeen = d; break; } }
+    if (!lastSeen && s.lastReported) lastSeen = s.lastReported + " (Excel)";
+    const status = isSeen(date, s.id) ? "OK" : !isChecked(date, s.id) ? "NOT CHECKED" : run > MS_BROKEN_DAYS ? "BROKEN" : "MISSING";
     const hist = [];
-    for (let k = MS_HISTORY_DAYS - 1; k >= 0; k--) { const r = days[dayStr(k)]; hist.push(!r ? "?" : r.missing.includes(s.id) ? "x" : "o"); }
-    return { ...s, run, lastRep, status, hist };
+    for (let k = MS_HISTORY_DAYS - 1; k >= 0; k--) { const d = dayStr(k); hist.push(!isChecked(d, s.id) ? "?" : isSeen(d, s.id) ? "o" : "x"); }
+    return { ...s, run, lastSeen, status, hist, by: (seenAll[date] && seenAll[date][s.id]) || "" };
   });
-  const order = { BROKEN: 0, MISSING: 1, OK: 2 };
+  const order = { BROKEN: 0, MISSING: 1, "NOT CHECKED": 2, OK: 3 };
   rows.sort((a, b) => order[a.status] - order[b.status] || b.run - a.run || (a.id < b.id ? -1 : 1));
-  const broken = rows.filter(r => r.status === "BROKEN"), missing = rows.filter(r => r.status === "MISSING");
-  msLast = { ...(msLast || {}), date, rows };
+  const broken = rows.filter(r => r.status === "BROKEN"), missing = rows.filter(r => r.status === "MISSING"), ok = rows.filter(r => r.status === "OK");
+  const notChk = rows.filter(r => r.status === "NOT CHECKED");
+  msLast = { date, rows };
   const card = (cls, n, l) => `<div class="card ${cls}"><div class="n">${n}</div><div class="l">${l}</div></div>`;
-  $("msCards").innerHTML = card("", rec.total, `stations in the list (${esc(date)})`) +
-    card("ok", rec.reported, "reported in FIRES") +
-    card(missing.length ? "am" : "ok", missing.length, "missing today") +
-    card(broken.length ? "no" : "ok", broken.length, `BROKEN (missing > ${MS_BROKEN_DAYS} days in a row)`) +
-    (msLast.notInList?.length ? card("am", msLast.notInList.length, "in FIRES but not in the list") : "");
+  $("msCards").innerHTML = card("", L.length, `stations in the list - ${esc(date)}`) +
+    card("ok", ok.length, `seen (checked by: ${esc(checked[date] || "-")})`) +
+    card(missing.length ? "am" : "ok", missing.length, "missing") +
+    card(broken.length ? "no" : "ok", broken.length, `BROKEN (not seen > ${MS_BROKEN_DAYS} days in a row)`) +
+    (notChk.length ? card("", notChk.length, "not checked yet (drop the FIRES export to check them)") : "") +
+    (msNotInList.length ? card("am", msNotInList.length, "in FIRES but not in the list") : "");
   $("msMissingLine").innerHTML =
     (broken.length ? `<b class="c-red">BROKEN (${broken.length}):</b> ${broken.map(r => `${esc(r.id)} (${r.run} d)`).join(", ")}<br>` : "") +
     (missing.length ? `<b class="c-amb">Missing ${esc(date)} (${missing.length}):</b> ${missing.map(r => esc(r.id) + (r.run > 1 ? ` (${r.run} d)` : "")).join(", ")}` : `<span class="c-grn">No missing stations on ${esc(date)}.</span>`) +
-    (msLast.notInList?.length ? `<br><span class="c-amb">In FIRES but not in the station list: ${msLast.notInList.map(esc).join(", ")}</span>` : "") +
-    (msLast.times?.length ? `<br><span class="c-mute">Times in the file for this date: ${msLast.times.join(", ")}</span>` : "");
+    (msNotInList.length ? `<br><span class="c-amb">In FIRES but not in the station list: ${msNotInList.map(esc).join(", ")}</span>` : "");
   const histHdr = []; for (let k = MS_HISTORY_DAYS - 1; k >= 0; k--) histHdr.push(dayStr(k).slice(8));
   const cell = h => h === "x" ? '<span style="color:#fff;background:var(--no);padding:0 3px;border-radius:2px">x</span>' : h === "o" ? '<span class="c-grn">o</span>' : '<span class="c-mute">.</span>';
-  $("msTbl").innerHTML = `<tr><th class="l">Station</th><th class="l">Status</th><th>Days missing in a row</th><th class="l">Last reported</th><th class="l">Type</th><th class="l">Excel</th>` +
-    `<th class="l" style="font-family:ui-monospace,monospace;letter-spacing:2px" title="o reported, x missing, . not logged">Last ${MS_HISTORY_DAYS} days (${histHdr[0]}..${histHdr[histHdr.length - 1]})</th></tr>` +
+  $("msTbl").innerHTML = `<tr><th class="l">Station</th><th class="l">Status</th><th>Days not seen in a row</th><th class="l">Seen ${esc(date)} by</th><th class="l">Last seen</th><th class="l">Type</th><th class="l">Excel</th>` +
+    `<th class="l" style="font-family:ui-monospace,monospace;letter-spacing:2px" title="o seen, x not seen, . not checked">Last ${MS_HISTORY_DAYS} days (${histHdr[0]}..${histHdr[histHdr.length - 1]})</th></tr>` +
     rows.map(r => `<tr><td class="l"><b>${esc(r.id)}</b></td>` +
-      `<td class="l">${r.status === "BROKEN" ? '<span class="pill" style="background:var(--no);color:#fff;padding:1px 8px;border-radius:10px;font-weight:700">BROKEN</span>' : r.status === "MISSING" ? '<b class="c-amb">MISSING</b>' : '<span class="c-grn">OK</span>'}</td>` +
-      `<td>${r.run || ""}</td><td class="l">${esc(r.lastRep)}</td><td class="l">${esc(r.type)}</td><td class="l">${esc(r.excelStatus)}</td>` +
+      `<td class="l">${r.status === "BROKEN" ? '<span style="background:var(--no);color:#fff;padding:1px 8px;border-radius:10px;font-weight:700">BROKEN</span>' : r.status === "MISSING" ? '<b class="c-amb">MISSING</b>' : r.status === "NOT CHECKED" ? '<span class="c-mute">not checked</span>' : '<span class="c-grn">OK</span>'}</td>` +
+      `<td>${r.run || ""}</td><td class="l">${esc(r.by)}</td><td class="l">${esc(r.lastSeen)}</td><td class="l">${esc(r.type)}</td><td class="l">${esc(r.excelStatus)}</td>` +
       `<td class="l" style="font-family:ui-monospace,monospace;letter-spacing:2px">${r.hist.map(cell).join("")}</td></tr>`).join("");
-  const logged = Object.keys(days).sort().slice(-10).map(k => `${k}: ${days[k].missing.length} missing`).join(" &nbsp;|&nbsp; ");
-  $("msLogLine").innerHTML = `Log (last 10 days): ${logged}`;
+  const logged = Object.keys(checked).sort().slice(-10).map(k => { const n = L.filter(s => isChecked(k, s.id) && !isSeen(k, s.id)).length; return `${k}: ${n} not seen (${esc(checked[k])})`; }).join(" &nbsp;|&nbsp; ");
+  $("msLogLine").innerHTML = `Log (last 10 checked days): ${logged}`;
   $("msOut").classList.remove("hidden");
   $("msExport").disabled = false;
 }
 $("msExport").addEventListener("click", () => {
   if (!msLast?.rows) return;
-  const lines = ["Station,Status,DaysMissingInARow,LastReported,Type,ExcelStatus,Date"]
-    .concat(msLast.rows.filter(r => r.status !== "OK").map(r => [r.id, r.status, r.run, r.lastRep, r.type, r.excelStatus, msLast.date].map(v => `"${String(v).replace(/"/g, '""')}"`).join(",")));
+  const lines = ["Station,Status,DaysNotSeenInARow,LastSeen,Type,ExcelStatus,Date"]
+    .concat(msLast.rows.filter(r => r.status === "BROKEN" || r.status === "MISSING").map(r => [r.id, r.status, r.run, r.lastSeen, r.type, r.excelStatus, msLast.date].map(v => `"${String(v).replace(/"/g, '""')}"`).join(",")));
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([lines.join("\r\n") + "\r\n"], { type: "text/csv" }));
   a.download = `missing_stations_${msLast.date}.csv`; document.body.appendChild(a); a.click(); a.remove();
 });
-msLoadLog().then(() => { const k = Object.keys(msLog.days).sort().pop(); if (k && msLog.list?.stations?.length) msRender(k); });
+msLoadLog().then(() => msRender(msLatest()));
+// refresh from the server every 5 minutes so entries from other computers show up
+setInterval(() => msLoadLog().then(() => { if (msLast) msRender(msLast.date); else msRender(msLatest()); }), 300000);
 
 // expose for testing
-window.__sh = { process, cellState, msParseFires, msRender: d => msRender(d), msLog: () => msLog, msSave };
+window.__sh = { process, cellState, msParseFires, msRender: d => msRender(d), msLog: () => msLog, msSave, msAutoCheck: () => msAutoCheck() };
 })();
 </script>
 </body>
