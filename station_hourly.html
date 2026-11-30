@@ -405,8 +405,9 @@ function process(texts, status, excludeSet) {
       if (INT_COLS.some(k => num(c[k]) !== null)) src.withData.add(up);
       if (t != null) { if (t < src.first) src.first = t; if (t > src.last) src.last = t; }
       rows.push({ stn, c, d, t, ok: t != null, isNew: false, mark: {}, grp: src.kind === "github" ? "github" : "drop:" + src.name,
-                  orig: INT_COLS.map(k => num(c[k]) !== null),
-                  hEmpty: blank(c[COL.WD]) && num(c[COL.WS]) !== null });
+                  // wind direction counts as received when wind speed is 0 (it is blank on purpose then)
+                  orig: INT_COLS.map(k => num(c[k]) !== null || (k === COL.WD && num(c[COL.WS]) === 0)),
+                  hEmpty: blank(c[COL.WD]) && num(c[COL.WS]) !== null && num(c[COL.WS]) !== 0 });
     }
   }
   // the same station + hour can be in two files: keep the last one read
@@ -457,7 +458,8 @@ function process(texts, status, excludeSet) {
     const hS = Math.max(0, Math.round((sA - tMin) / H)), hE = Math.min(nH - 1, Math.round((sB - tMin) / H));
     for (const col of INT_COLS) {
       const a = new Array(nH).fill(null);
-      for (const [hi, idx] of m) a[hi] = num(rows[idx].c[col]);
+      // calm hours (wind speed 0) are not "missing wind direction": mark them "C" so they are not interpolated or counted as gaps
+      for (const [hi, idx] of m) a[hi] = col === COL.WD && num(rows[idx].c[COL.WS]) === 0 ? "C" : num(rows[idx].c[col]);
       let h = hS;
       while (h <= hE) {
         if (a[h] !== null) { h++; continue; }
@@ -467,6 +469,7 @@ function process(texts, status, excludeSet) {
         if (len > MAX_GAP) { brokenEv.push(ev); continue; }
         if (iL < hS || iR > hE) { edgeEv.push(ev); continue; }
         const vL = a[iL], vR = a[iR];
+        if (vL === "C" || vR === "C") { edgeEv.push(ev); continue; }   // next to a calm hour: no direction to interpolate from
         for (let k = s0; k <= e0; k++) {
           const fr = (k - iL) / (iR - iL);
           let v;
@@ -497,9 +500,14 @@ function process(texts, status, excludeSet) {
   const key = r => r.stn + "|" + (r.ok ? r.t : 9e15);
   for (const r of rows) {
     const c = r.c;
-    // calm wind: I empty or < 0.5 -> H = 0
+    // calm wind: I = 0 -> H blank;  I empty or 0 < I < 0.5 -> H = 0
     const ws = num(c[COL.WS]), wd = num(c[COL.WD]);
-    if ((blank(c[COL.WS]) || (ws !== null && ws < 0.5)) && wd !== 0) {
+    if (ws === 0) {
+      if (!blank(c[COL.WD])) {
+        calmList.push({ k: key(r), msg: `${r.stn.padEnd(5)} ${when(r)}  wind speed (I) ${c[COL.WS]}  ->  wind direction (H) ${c[COL.WD]} -> blank` });
+        c[COL.WD] = ""; r.mark[COL.WD] = "calm";
+      }
+    } else if ((blank(c[COL.WS]) || (ws !== null && ws < 0.5)) && wd !== 0) {
       calmList.push({ k: key(r), msg: `${r.stn.padEnd(5)} ${when(r)}  wind speed (I) ${blank(c[COL.WS]) ? "(empty)" : c[COL.WS]}  ->  wind direction (H) ${blank(c[COL.WD]) ? "(empty)" : c[COL.WD]} -> 0` });
       c[COL.WD] = "0"; r.mark[COL.WD] = "calm";
     }
@@ -801,7 +809,7 @@ function drawReport() {
   if (partialF.length) h += sec(`LOGGERS MISSING SOME FIELDS: ${partialF.length}`, "c-amb", partialF.map(s => span("c-amb", `${s.id.padEnd(5)} ${s.missingFields.join(", ")}`)), false);
   h += sec(`06:00 MAX/MIN FILLED: ${R.fillList.length} rows (${R.tCells} T cells, ${R.rhCells} RH cells)`, "", R.fillList.sort(byK).map(x => span(x.partial ? "c-mag" : "", x.msg + (x.partial ? "   <- partial" : ""))), false,
     `Window = 07:00 day before -> this 06:00. Only empty L/M/N/O cells are filled. 06:00 rows: ${R.sixRows}, partial windows: ${R.partial}, unfinished (not filled): ${R.unfinished}.`);
-  h += sec(`CALM WIND: ${R.calmList.length} rows`, "", R.calmList.sort(byK).map(x => esc(x.msg)), false, "Wind speed I empty or < 0.5, so wind direction H set to 0.");
+  h += sec(`CALM WIND: ${R.calmList.length} rows`, "", R.calmList.sort(byK).map(x => esc(x.msg)), false, "Wind speed I = 0: wind direction H blanked. Wind speed I empty or below 0.5: wind direction H set to 0.");
   h += sec(`ROUNDING ISSUES FIXED: ${R.fixes.length} (T: ${R.tFix}, RH: ${R.rhFix})`, R.fixes.length ? "c-amb" : "", R.fixes.sort(byK).map(x => span(x.big ? "c-mag" : "", x.msg + (x.big ? `   <- off by more than ${BIG_FIX}, check` : ""))), false,
     "An hourly value (F = T, G = RH) was outside the max/min on its own row, so it was set to that limit.");
   const ex = [...R.excludeSet].sort();
