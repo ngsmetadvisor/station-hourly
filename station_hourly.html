@@ -123,6 +123,7 @@
     <button class="btn" id="ghBtn" title="Don't call the stations - load the data the workflow already saved on GitHub and check it">Load saved data from GitHub</button>
     <button class="btn" id="procBtn" title="Run the checks again on the data you last used (GitHub or dropped files), e.g. after changing the days or stations to remove">Re-process (no new fetch)</button>
     <button class="btn export" id="exportBtn" disabled>Export master.csv</button>
+    <button class="btn export" id="exportTodayBtn" disabled title="Only today's rows from 06:00 (logger time, MST) onward, in the master.csv format">Export today from 06:00</button>
 
   </div>
   <div class="controls" style="margin-top:10px">
@@ -780,13 +781,20 @@ function drawReport() {
 }
 
 /* ---------- export ---------- */
-$("exportBtn").addEventListener("click", () => {
-  if (!R) return;
-  const out = R.rows.map(r => r.c.join(",")).join("\r\n") + "\r\n";
+function download(rows, name) {
+  const out = rows.map(r => r.c.join(",")).join("\r\n") + (rows.length ? "\r\n" : "");
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([out], { type: "text/csv" }));
-  a.download = "master.csv"; document.body.appendChild(a); a.click(); a.remove();
+  a.download = name; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+$("exportBtn").addEventListener("click", () => { if (R) download(R.rows, "master.csv"); });
+$("exportTodayBtn").addEventListener("click", () => {
+  if (!R) return;
+  const from = todayNaive() + 6 * H;                         // today 06:00, logger time (MST)
+  const rows = R.rows.filter(r => r.ok && r.t >= from);
+  if (!rows.length) { alert(`No rows from ${fmtT(from)} onward in the loaded data - press GO or Load saved data first.`); return; }
+  download(rows, `master_${ymd(from)}_from06.csv`);
 });
 
 /* ---------- station list (stationIP.csv) for the "stations with data" counter ---------- */
@@ -866,7 +874,7 @@ function showDropInfo() {
 }
 $("dropClear").addEventListener("click", () => {
   dropped = []; showDropInfo();
-  if (lastSource !== "github") { R = null; $("out").classList.add("hidden"); $("exportBtn").disabled = true; }
+  if (lastSource !== "github") { R = null; $("out").classList.add("hidden"); $("exportBtn").disabled = $("exportTodayBtn").disabled = true; }
   lastSource = "github";
 });
 $("combineGh").checked = store.get("stationHourlyCombineGh", "1") === "1";
@@ -884,7 +892,7 @@ async function processDropped() {
   } else lastSource = "drop";
   R = process(texts, status, ex);
   $("out").classList.remove("hidden");
-  $("exportBtn").disabled = R.rows.length === 0;
+  $("exportBtn").disabled = $("exportTodayBtn").disabled = R.rows.length === 0;
   drawCards(); drawTimeline(); drawReport();
   if (selStn && grid && grid.list.includes(selStn)) drawDetail(); else $("detailPanel").classList.add("hidden");
 }
@@ -910,7 +918,7 @@ async function loadAndProcess() {
   const ex = new Set($("exclude").value.split(/[\s,;]+/).map(s => s.trim().toUpperCase()).filter(Boolean));
   R = process(texts, status, ex);
   $("out").classList.remove("hidden");
-  $("exportBtn").disabled = R.rows.length === 0;
+  $("exportBtn").disabled = $("exportTodayBtn").disabled = R.rows.length === 0;
   drawCards(); drawTimeline(); drawReport();
   if (selStn) drawDetail();
   wfSayMaybe(`Loaded ${texts.length} day file(s), ${R.rows.length.toLocaleString()} rows.`);
