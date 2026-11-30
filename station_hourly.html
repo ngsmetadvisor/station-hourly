@@ -613,11 +613,14 @@ function drawCards() {
   const called = Object.keys(S).filter(id => !R.excludeSet.has(id.toUpperCase()) && !S[id].skipped);
   const answered = called.filter(id => S[id].ok).length;
   const brokenStns = new Set(R.brokenEv.map(e => e.stn)).size;
+  const D = dataCount();
   const card = (cls, n, l) => `<div class="card ${cls}"><div class="n">${n}</div><div class="l">${l}</div></div>`;
   $("cards").innerHTML =
     (called.length ? card(answered === called.length ? "ok" : "am", `${answered} / ${called.length}`, "loggers answered (last fetch)")
                    : card("", lastSource === "drop" ? dropped.length : "-", lastSource === "drop" ? "files dropped" : "loggers answered")) +
-    card("ok", R.byStn.size, "stations with data") +
+    (D.listed ? card(D.withData.length === D.listed.length ? "ok" : "am", `${D.withData.length} / ${D.listed.length}`, `stations with data (of ${D.ref})`)
+              : card("ok", D.has.size, "stations with data")) +
+    (D.extra.length ? card("am", D.extra.length, `with data but not in ${D.ref}`) : "") +
     card("in", R.interpCells, `cells interpolated (${R.added} hours added)`) +
     card(brokenStns ? "no" : "ok", brokenStns, `suspected broken (> ${MAX_GAP} h missing)`) +
     card(R.fixes.length ? "am" : "ok", R.fixes.length, "rounding fixes") +
@@ -648,6 +651,13 @@ function drawReport() {
   const bStns = [...new Set(bg.map(x => x.stn))];
   let h = "";
   h += `<div class="c-mute" style="font-size:12px">${lastSource === "drop" ? "Source: " + esc(R.status?.fetched_at || "-") : "Last fetch: " + esc(R.status?.fetched_at || "-") + " (UTC)"} &nbsp;|&nbsp; data checked ${fmtT(R.tMin)} -> ${fmtT(R.tMax)}</div>`;
+  const D = dataCount();
+  if (D.listed) {
+    h += sec(`STATIONS WITH DATA: ${D.withData.length} of ${D.listed.length} in ${D.ref} - ${D.missing.length} with no data`, D.missing.length ? "c-red" : "c-grn",
+      D.missing.map(id => span("c-red", `${id.padEnd(5)} ${D.names.get(id) || ""}${S[id]?.skipped ? "   (BGAN - not called)" : S[id] && !S[id].ok ? "   (" + (S[id].error || "no answer") + ")" : ""}`)), D.missing.length > 0,
+      "A station counts as having data if at least one hour has a value in F, G, H or I (before interpolation).");
+    if (D.extra.length) h += sec(`WITH DATA BUT NOT IN ${D.ref.toUpperCase()}: ${D.extra.length}`, "c-amb", [D.extra.join("  ")], false);
+  }
   h += sec(`LOGGERS NOT ANSWERING: ${down.length}`, "c-red", down.map(s => span("c-red", `${s.id.padEnd(5)} ${(s.name || "").padEnd(28)} ${s.error}${s.bgan ? "   (BGAN)" : ""}`)), down.length > 0);
   const skipWhy = Object.values(S).find(s => s.skipped)?.error || "";
   h += sec(`BGAN STATIONS NOT CALLED: ${skippedB.length}`, "c-mute", skippedB.length ? [skippedB.join("  ")] : [], false,
@@ -686,6 +696,58 @@ $("exportBtn").addEventListener("click", () => {
   a.download = "master.csv"; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 });
+
+/* ---------- station list (stationIP.csv) for the "stations with data" counter ---------- */
+// fetched data is compared with stationIP.csv (the loggers that are called);
+// dropped files (e.g. ACIS master.csv) with the full SfcMap stations.csv list plus stationIP.csv
+const STATION_LIST_URL = "https://raw.githubusercontent.com/ngsmetadvisor/chnwxproduct/refs/heads/main/stationIP.csv";
+const ALL_LIST_URL     = "https://raw.githubusercontent.com/ngsmetadvisor/SfcMap/refs/heads/main/stations.csv";
+let ipList = null, allList = null;     // Map ID -> name
+function loadList(url, idCol, nameCol, done) {
+  fetch(url, { cache: "no-store" }).then(r => r.ok ? r.text() : Promise.reject(new Error("HTTP " + r.status))).then(text => {
+    const rows = parseCsv(text), hdr = (rows[0] || []).map(h => h.trim().replace(/^\uFEFF/, ""));
+    const iId = hdr.indexOf(idCol), iName = hdr.indexOf(nameCol);
+    const m = new Map();
+    for (const r of rows.slice(1)) { const id = (r[iId] || "").trim().toUpperCase(); if (id) m.set(id, (r[iName] || "").trim()); }
+    done(m);
+    if (R) { drawCards(); drawReport(); }
+  }).catch(() => {});
+}
+loadList(STATION_LIST_URL, "Stn. ID", "Station Name", m => { ipList = m; });
+loadList(ALL_LIST_URL, "StationID", "StationName", m => { allList = m; });
+function refList() {
+  if (lastSource === "drop") {
+    if (!allList && !ipList) return null;
+    const m = new Map(allList || []); if (ipList) for (const [k, v] of ipList) if (!m.has(k)) m.set(k, v);
+    return { map: m, name: ipList && allList ? "station list" : allList ? "SfcMap stations.csv" : "stationIP.csv" };
+  }
+  return ipList ? { map: ipList, name: "stationIP.csv" } : null;
+}
+function parseCsv(text) {           // small quote-aware CSV reader
+  const out = []; let row = [], cur = "", q = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (q) { if (ch === '"') { if (text[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += ch; }
+    else if (ch === '"') q = true;
+    else if (ch === ",") { row.push(cur); cur = ""; }
+    else if (ch === "\n" || ch === "\r") { if (ch === "\r" && text[i + 1] === "\n") i++; row.push(cur); out.push(row); row = []; cur = ""; }
+    else cur += ch;
+  }
+  if (cur || row.length) { row.push(cur); out.push(row); }
+  return out;
+}
+function dataCount() {
+  // stations with at least one received value (F, G, H or I) in the checked data
+  const has = new Set();
+  for (const r of R.rows) if (r.orig && r.orig.some(Boolean)) has.add(r.stn.toUpperCase());
+  const L = refList();
+  if (!L) return { has, listed: null, withData: null, missing: [], extra: [], ref: "", names: new Map() };
+  const listed = [...L.map.keys()].filter(id => !R.excludeSet.has(id));
+  const withData = listed.filter(id => has.has(id));
+  const missing = listed.filter(id => !has.has(id)).sort();
+  const extra = [...has].filter(id => !L.map.has(id)).sort();
+  return { has, listed, withData, missing, extra, ref: L.name, names: L.map };
+}
 
 /* ---------- dropped files ---------- */
 let dropped = [];          // [{ name, text }]
