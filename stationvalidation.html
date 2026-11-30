@@ -115,6 +115,8 @@
   .spill.on { background: #dcfce7; color: #166534; border-color: #86efac; }
   .spill.on .dot { background: var(--ok); box-shadow: 0 0 6px var(--ok); }
   .spill small { font-weight: 400; opacity: .8; }
+  .spill.total { background: #1d2330; color: #fff; border-color: #1d2330; }
+  .spill.total.on { background: #14532d; color: #fff; border-color: #14532d; }
   .hidden { display: none !important; }
 </style>
 </head>
@@ -1174,14 +1176,17 @@ function drawPills() {
   const el = $("srcPills"); if (!el) return;
   const today = ymd(todayNaive()), hh = pillTarget(), day = (typeof msLog !== "undefined" && msLog.seen && msLog.seen[today]) || {};
   const count = {}; SOURCES.forEach(s => count[s.key] = 0);
-  for (const src of Object.values(day)) {
+  const any = new Set();                                  // every station with data at this hour, from any source (counted once)
+  for (const [id, src] of Object.entries(day)) {
     const parts = src.split(", ");
     for (const s of SOURCES) {
-      if (s.key === "fires" ? parts.includes("FIRES") : parts.includes(`${s.key} ${hh}`) || (s.key === "ip" && parts.includes(`logger ${hh}`)) || (s.key === "campbell" && parts.includes(`csv ${hh}`))) count[s.key]++;
+      if (s.key === "fires" ? parts.includes("FIRES") : parts.includes(`${s.key} ${hh}`) || (s.key === "ip" && parts.includes(`logger ${hh}`)) || (s.key === "campbell" && parts.includes(`csv ${hh}`))) { count[s.key]++; any.add(id); }
     }
   }
+  const listN = (typeof msLog !== "undefined" && msLog.list && msLog.list.stations) ? msLog.list.stations.length : 0;
   el.innerHTML = `<span>Data in for <b>${hh}:00 GMT-6</b> today (${today}) - shared by all computers:</span>` +
     SOURCES.map(s => `<span class="spill ${count[s.key] ? "on" : ""}" title="${esc(s.tip)}"><span class="dot"></span>${esc(s.label)}${count[s.key] ? ` <small>${count[s.key]} stn</small>` : ""}</span>`).join("") +
+    `<span class="spill total ${any.size ? "on" : ""}" title="Stations with data at ${hh}:00 from any source, each station counted once${listN ? " - out of the " + listN + " in the station list" : ""}"><span class="dot"></span>Total <small>${any.size}${listN ? " / " + listN : ""} stn</small></span>` +
     (hh === "06" ? `<span>(switches to 12:00 at noon)</span>` : "");
 }
 
