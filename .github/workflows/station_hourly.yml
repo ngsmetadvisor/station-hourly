@@ -19,6 +19,10 @@ on:
         description: "Call only the BGAN stations (Fetch BGAN button)"
         required: false
         default: "false"
+      only:
+        description: "Call only these station IDs (Retry failed button)"
+        required: false
+        default: ""
       bgan_window:
         description: "Only call BGAN stations at :05, :20, :35, :50 past the hour"
         required: false
@@ -52,6 +56,7 @@ jobs:
           INCLUDE_BGAN: ${{ github.event.inputs.include_bgan || 'false' }}
           BGAN_WINDOW: ${{ github.event.inputs.bgan_window || 'true' }}
           ONLY_BGAN: ${{ github.event.inputs.only_bgan || 'false' }}
+          ONLY: ${{ github.event.inputs.only }}
         run: python fetch_hourly_tables.py
 
       - name: Commit the data

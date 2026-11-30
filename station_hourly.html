@@ -123,6 +123,7 @@
     </label>
     <div id="clock" class="clock" title="Logger time (MST, UTC-7) - the timeline and the hour labels use this clock"></div>
     <button class="btn primary" id="goBtn">GO: Fetch from stations + process</button>
+    <button class="btn" id="retryBtn" disabled title="Call again only the loggers that failed in the last fetch (BGAN stations excluded - use Fetch BGAN for those)">Retry failed</button>
     <button class="btn" id="ghBtn" title="Don't call the stations - load the data the workflow already saved on GitHub and check it">Load saved data from GitHub</button>
     <button class="btn" id="procBtn" title="Run the checks again on the data you last used (GitHub or dropped files), e.g. after changing the days or stations to remove">Re-process (no new fetch)</button>
     <button class="btn export" id="exportBtn" disabled>Export master.csv</button>
@@ -137,6 +138,7 @@
     <button class="btn bganbtn" id="bganBtn" disabled title="Fetch only the BGAN stations. Only allowed at :05, :20, :35 and :50 past the hour (2 minutes each)">Fetch BGAN</button>
     <button class="btn" id="bganReset" title="Put the list back to the default">Reset list</button>
   </div>
+  <div class="hint" id="failHint"></div>
   <div class="hint" id="bganHint"></div>
   <div class="hint" id="rangeHint"></div>
   <div class="hint" id="howHint"></div>
@@ -327,14 +329,16 @@ function wfBar(p, cls) { $("wfBar").value = p; $("wfBar").className = cls || "";
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const ICON = { success: "✔", failure: "✘", cancelled: "✘", skipped: "–", in_progress: "▶", queued: "○", pending: "○" };
 
-async function runWorkflow(records, bganOnly) {
+async function runWorkflow(records, bganOnly, onlyIds) {
   $("wfPanel").classList.remove("hidden");
   $("wfLog").innerHTML = ""; $("wfSteps").innerHTML = ""; $("wfRunLink").classList.add("hidden");
   wfBar(3);
   const started = Date.now();
-  wfSay(bganOnly ? `Starting BGAN fetch (${bganSet().size} BGAN stations, ${records} hourly records each)...` : `Starting workflow (reading ${records} hourly records from each logger, BGAN stations skipped)...`);
+  if (onlyIds) wfSay(`Retrying ${onlyIds.length} failed logger(s): ${onlyIds.join(", ")}`);
+  else wfSay(bganOnly ? `Starting BGAN fetch (${bganSet().size} BGAN stations, ${records} hourly records each)...` : `Starting workflow (reading ${records} hourly records from each logger, BGAN stations skipped)...`);
   let r = await ghApi(`/actions/workflows/${WF_FILE}/dispatches`, "POST", JSON.stringify({ ref: BRANCH, inputs: { records: String(records), bgan: [...bganSet()].join(" "),
-    include_bgan: bganOnly ? "true" : "false", only_bgan: bganOnly ? "true" : "false", bgan_window: "false" } }));
+    include_bgan: bganOnly ? "true" : "false", only_bgan: bganOnly ? "true" : "false", bgan_window: "false",
+    only: onlyIds ? onlyIds.join(" ") : "" } }));
   if (r.status !== 204) throw new Error(await phpError(r));
   for (let tries = 0; tries < 200; tries++) {
     await wait(4000);
@@ -973,6 +977,7 @@ $("clearAllBtn").addEventListener("click", () => {
   $("wfPanel").classList.add("hidden"); $("wfLog").innerHTML = ""; $("wfSteps").innerHTML = "";
   $("availBox").innerHTML = ""; $("report").innerHTML = ""; $("cards").innerHTML = ""; $("srcLine").innerHTML = "";
   $("exportBtn").disabled = $("exportTodayBtn").disabled = true;
+  showFailed();
 });
 $("dropClear").addEventListener("click", () => {
   dropped = []; showDropInfo();
@@ -997,6 +1002,7 @@ async function processDropped() {
   $("exportBtn").disabled = $("exportTodayBtn").disabled = R.rows.length === 0;
   drawCards(); drawTimeline(); drawReport();
   if (selStn && grid && grid.list.includes(selStn)) drawDetail(); else $("detailPanel").classList.add("hidden");
+  showFailed();
 }
 
 /* ---------- main flow ---------- */
@@ -1027,18 +1033,39 @@ async function loadAndProcess() {
 }
 function wfSayMaybe(m) { if (!$("wfPanel").classList.contains("hidden")) wfSay(m); }
 
-async function go(fetchFirst, fromGitHub, bganOnly) {
-  $("goBtn").disabled = $("procBtn").disabled = $("ghBtn").disabled = true; busy = true; tick();
+// loggers that failed in the last fetch (not BGAN, not removed)
+function failedIds() {
+  const S = R?.status?.stations || {}, bg = bganSet(), ex = R?.excludeSet || new Set();
+  return Object.values(S).filter(s => !s.ok && !s.skipped && !bg.has(s.id.toUpperCase()) && !ex.has(s.id.toUpperCase())).map(s => s.id).sort();
+}
+function showFailed() {
+  const f = R && lastSource !== "drop" ? failedIds() : [];
+  const S = R?.status?.stations || {};
+  $("retryBtn").disabled = busy || !f.length;
+  $("retryBtn").textContent = f.length ? `Retry failed (${f.length})` : "Retry failed";
+  $("failHint").innerHTML = !R || lastSource === "drop" ? "" : f.length
+    ? `<b class="c-red">Failed in the last fetch (${f.length}):</b> ` + f.map(id => `<span title="${esc(S[id]?.name || "")} - ${esc(S[id]?.error || "")}">${esc(id)}</span>`).join(", ") +
+      ` <span class="c-mute">(hover a station for the reason; press Retry failed to call only these again)</span>`
+    : `<span class="c-grn">No failed loggers in the last fetch.</span>`;
+}
+
+async function go(fetchFirst, fromGitHub, bganOnly, onlyIds) {
+  $("goBtn").disabled = $("procBtn").disabled = $("ghBtn").disabled = $("retryBtn").disabled = true; busy = true; tick();
   try {
     const records = Math.min(1000, (daysVal() + 1) * 24 + 6);
     if (fetchFirst) {
-      await runWorkflow(records, bganOnly);
+      await runWorkflow(records, bganOnly, onlyIds);
       lastSource = "github";
     }
     if (fromGitHub) lastSource = "github";
     if (!fetchFirst && lastSource !== "github" && dropped.length) await processDropped();
     else await loadAndProcess();
     if (fromGitHub && !$("wfPanel").classList.contains("hidden")) wfSay("Loaded the saved data from GitHub (no new fetch).");
+    if (onlyIds && R) {
+      const S = R.status?.stations || {}, now = onlyIds.filter(id => S[id]?.ok);
+      wfSay(`Retry result: ${now.length} of ${onlyIds.length} answered` + (now.length ? ` (${now.join(", ")})` : "") +
+        (onlyIds.length > now.length ? ` - still failing: ${onlyIds.filter(id => !S[id]?.ok).join(", ")}` : ""));
+    }
     if (bganOnly && R) {
       const S = R.status?.stations || {}, bl = [...bganSet()];
       const ok = bl.filter(id => S[id]?.ok).length, fail = bl.filter(id => S[id] && !S[id].ok && !S[id].skipped);
@@ -1049,12 +1076,13 @@ async function go(fetchFirst, fromGitHub, bganOnly) {
     $("wfPanel").classList.remove("hidden");
     wfBar($("wfBar").value, "fail"); wfSay("Failed: " + e.message);
   } finally {
-    $("goBtn").disabled = $("procBtn").disabled = $("ghBtn").disabled = false; busy = false; tick();
+    $("goBtn").disabled = $("procBtn").disabled = $("ghBtn").disabled = false; busy = false; tick(); showFailed();
   }
 }
 $("goBtn").addEventListener("click", () => go(true));
 $("procBtn").addEventListener("click", () => go(false));
 $("ghBtn").addEventListener("click", () => go(false, true));
+$("retryBtn").addEventListener("click", () => { const f = failedIds(); if (f.length) go(true, false, false, f); });
 $("bganBtn").addEventListener("click", () => { if (inBganWindow()) go(true, false, true); });
 let rt; window.addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => { if (R) drawTimeline(); }, 200); });
 

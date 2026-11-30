@@ -34,6 +34,7 @@ BGAN = {x.strip().upper() for x in re.split(r"[\s,;]+", os.environ.get("BGAN") o
 INCLUDE_BGAN = (os.environ.get("INCLUDE_BGAN", "") or "").lower() in ("1", "true", "yes")
 BGAN_WINDOW = (os.environ.get("BGAN_WINDOW", "true") or "true").lower() in ("1", "true", "yes")
 ONLY_BGAN = (os.environ.get("ONLY_BGAN", "") or "").lower() in ("1", "true", "yes")
+ONLY_IDS = {x.strip().upper() for x in re.split(r"[\s,;]+", os.environ.get("ONLY") or "") if x.strip()}   # "Retry failed" button
 BGAN_MINUTES = (5, 20, 35, 50)   # BGAN stations may only be called in these minutes...
 BGAN_WINDOW_LEN = 2              # ...and this many minutes after (05-06, 20-21, 35-36, 50-51)
 
@@ -266,6 +267,9 @@ def main():
     stations = load_stations()
     if ONLY_BGAN:
         stations = [s for s in stations if s["id"] in BGAN]
+    if ONLY_IDS:
+        stations = [s for s in stations if s["id"] in ONLY_IDS]
+        print("Retrying only: " + " ".join(s["id"] for s in stations))
     print("Reading %d records from %d loggers (BGAN stations %s)..." % (RECORDS, len(stations), "included" if INCLUDE_BGAN else "skipped"))
     with ThreadPoolExecutor(max_workers=WORKERS) as ex:
         results = list(ex.map(fetch, stations))
@@ -338,7 +342,8 @@ def main():
         except Exception:
             old = {}
     old_st = old.get("stations", {})
-    merged = dict(old_st) if ONLY_BGAN else {}
+    partial = ONLY_BGAN or bool(ONLY_IDS)          # only some stations called: keep everyone else's entry
+    merged = dict(old_st) if partial else {}
     for rec, _ in results:
         prev = old_st.get(rec["id"])
         if rec.get("skipped") and prev and prev.get("ok"):
@@ -349,7 +354,8 @@ def main():
                 rec["lastGood"] = prev.get("last") if prev.get("ok") else prev.get("lastGood", "")
             merged[rec["id"]] = rec
     status = {
-        "fetched_at": old.get("fetched_at", "") if ONLY_BGAN and old.get("fetched_at") else datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "fetched_at": old.get("fetched_at", "") if partial and old.get("fetched_at") else datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "retry_at": datetime.now(timezone.utc).isoformat(timespec="seconds") if ONLY_IDS else old.get("retry_at", ""),
         "bgan_fetched_at": datetime.now(timezone.utc).isoformat(timespec="seconds") if ONLY_BGAN else old.get("bgan_fetched_at", ""),
         "records": RECORDS,
         "bgan": sorted(BGAN),
