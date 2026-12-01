@@ -110,6 +110,8 @@
   .clock.warn { background: #fde68a; } .clock.warn small { color: #7a5b00; }
   .clock.go { background: var(--ok); color: #fff; } .clock.go small { color: #dcfce7; }
   .clock.alert { background: var(--no); color: #fff; } .clock.alert small { color: #ffe1de; }
+  .btn.fetchall { font-weight: 800; font-size: 15px; min-width: 260px; padding: 10px 18px; background: #1f9d55; border-color: #17804a; color: #fff; }
+  .btn.fetchall:disabled { background: #8fcfa9; border-color: #8fcfa9; }
   .btn.wgetbtn { font-weight: 700; min-width: 160px; background: #e8f1fb; border-color: #8fb3dc; }
   .btn.bganbtn { font-weight: 700; min-width: 210px; }
   .btn.bganbtn:not(:disabled) { background: var(--part); border-color: var(--part); color: #1d2330; }
@@ -153,6 +155,10 @@
     <div class="groups">
       <div class="grp">
         <div class="gl">1. Fetch from the stations</div>
+        <div class="controls" style="margin-bottom:8px">
+          <button class="btn fetchall" id="fetchAllBtn" title="One click: GO (IP loggers through the GitHub workflow) and Fetch Wget (ACIS) at the same time, then one check of everything. Uses the two Number of days boxes below. BGAN is skipped (turned off).">FETCH ALL: stations + Wget</button>
+          <span class="hint" id="fetchAllHint" style="margin:0"></span>
+        </div>
         <div class="controls">
           <label class="f">Number of days (1 = today only)
             <input type="number" id="days" value="3" min="1" max="60">
@@ -162,8 +168,8 @@
           <button class="btn bganbtn" id="bganBtn" disabled title="Fetch only the BGAN stations. Only allowed at :05, :20, :35 and :50 past the hour (2 minutes each)">Fetch BGAN</button>
         </div>
         <div class="controls" style="margin-top:8px">
-          <label class="f">Wget: number of days (1 = today only)
-            <input type="number" id="wgetDays" value="3" min="1" max="62">
+          <label class="f" title="Set automatically when the page opens: 4 on Monday before 12:00 (covers the weekend), otherwise 1. You can change it before fetching.">Wget: number of days (auto: Mon morning 4, else 1)
+            <input type="number" id="wgetDays" value="1" min="1" max="62">
           </label>
           <button class="btn wgetbtn" id="wgetBtn" title="Download the ACIS hourly FIRES files (same as the .bat) through acis_fetch.php on orangecore.net. The files are kept on the server: finished days are never downloaded again, today is downloaded again after 5 minutes. Opening the page loads the kept files without calling ACIS">Fetch Wget</button>
         </div>
@@ -184,9 +190,9 @@
           <label class="f">Stations to remove (e.g. AKA, C8, BHA)
             <input type="text" id="exclude" placeholder="Enter = keep all">
           </label>
-          <button class="btn export" id="exportBtn" disabled>Export master.csv</button>
-          <button class="btn export" id="exportTodayBtn" disabled title="Only today's rows from 06:00 GMT-6 onward, in the master.csv format">Export today from 06:00</button>
-          <button class="btn" id="exportRawBtn" disabled title="The data exactly as received - no corrections at all (no zero-record removal, interpolation, calm wind, rounding fix, wind direction fill or 06:00 max/min). Only duplicate station-hours and the Stations to remove are left out. Same master.csv columns, sorted by station and time">Export unchanged csv</button>
+          <button class="btn export" id="exportBtn" disabled title="All rules applied (see Correction rules). master.csv columns A-O, no header. File: master_processed_<date>_<time>.csv">Export processed data</button>
+          <button class="btn export" id="exportTodayBtn" disabled title="Processed data, only today's rows from 06:00 GMT-6 onward. File: master_processed_<date>_from06.csv">Export processed, today from 06:00</button>
+          <button class="btn" id="exportRawBtn" disabled title="Original data: exactly as received - no corrections at all (no zero-record removal, interpolation, calm wind, rounding fix, wind direction fill or 06:00 max/min). Only duplicate station-hours and the Stations to remove are left out. Same master.csv columns, sorted by station and time. File: master_original_<date>_<time>.csv">Export original data</button>
         </div>
       </div>
     </div>
@@ -1100,19 +1106,19 @@ function download(rows, name) {
   a.download = name; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
-$("exportBtn").addEventListener("click", () => { if (R) download(R.rows, "master.csv"); });
+function stampName(kind) { const n = new Date(loggerNow()); return `master_${kind}_${n.toISOString().slice(0, 10)}_${pad2(n.getUTCHours())}${pad2(n.getUTCMinutes())}.csv`; }
+$("exportBtn").addEventListener("click", () => { if (R) download(R.rows, stampName("processed")); });
 $("exportRawBtn").addEventListener("click", () => {
   if (!R || !R.raw) return;
   if (!R.raw.length) { alert("No data loaded - press GO, Load saved data or Fetch Wget first."); return; }
-  const n = new Date(loggerNow());
-  download(R.raw, `master_unchanged_${n.toISOString().slice(0, 10)}_${pad2(n.getUTCHours())}${pad2(n.getUTCMinutes())}.csv`);
+  download(R.raw, stampName("original"));
 });
 $("exportTodayBtn").addEventListener("click", () => {
   if (!R) return;
   const from = todayNaive() + 6 * H;                         // today 06:00 GMT-6
   const rows = R.rows.filter(r => r.ok && r.t >= from);
   if (!rows.length) { alert(`No rows from ${fmtT(from)} onward in the loaded data - press GO or Load saved data first.`); return; }
-  download(rows, `master_${ymd(from)}_from06.csv`);
+  download(rows, `master_processed_${ymd(from)}_from06.csv`);
 });
 
 /* ---------- station list (stationIP.csv) for the "stations with data" counter ---------- */
@@ -1352,8 +1358,9 @@ const WGET_PHP = "acis_fetch.php";
 let wgetSrv = null;        // { name, text, kind } - all kept days in one block, header once
 let wgetInfo = [];         // per day: { date, ok, from, saved_at, final, rows, stations, error }
 let wgetBusy = false;
-$("wgetDays").value = store.get("stationHourlyWgetDays", "3");
-$("wgetDays").addEventListener("change", () => store.set("stationHourlyWgetDays", String(wgetDaysVal())));
+// default Wget days: Monday before 12:00 GMT-6 -> 4 (covers the weekend), otherwise 1. Set fresh every time the page opens.
+function wgetAutoDays() { const n = new Date(loggerNow()); return n.getUTCDay() === 1 && n.getUTCHours() < 12 ? 4 : 1; }
+$("wgetDays").value = wgetAutoDays();
 function wgetDaysVal() { const n = parseInt($("wgetDays").value, 10); return isNaN(n) || n < 1 ? 1 : Math.min(62, n); }
 function wgetTexts() { return wgetSrv ? [wgetSrv] : []; }
 function wgetBuild(days) {
@@ -1394,7 +1401,7 @@ function wgetDates() {
 // page open: load what is kept on the server - never calls ACIS
 async function loadWgetSaved() {
   try {
-    const j = await wgetJson(`${WGET_PHP}?saved=1&days=${wgetDaysVal()}`);
+    const j = await wgetJson(`${WGET_PHP}?saved=1&days=${Math.max(wgetDaysVal(), daysVal() + 1)}`);
     wgetBuild(j.days || []);
   } catch (e) { $("wgetHint").innerHTML = `<span class="c-red">Wget: could not read the kept files (${esc(e.message)})</span>`; }
 }
@@ -1404,8 +1411,8 @@ function wgetProg(pct, txt, cls) {
   const box = $("wgetProg"); box.classList.remove("hidden", "ok", "fail"); if (cls) box.classList.add(cls);
   $("wgetBar").value = Math.max(0, Math.min(100, pct)); $("wgetTxt").innerHTML = txt;
 }
-async function fetchWget() {
-  if (wgetBusy || busy) return;
+async function fetchWget(opt = {}) {
+  if (wgetBusy || (busy && !opt.force)) return;
   wgetBusy = true; $("wgetBtn").disabled = true;
   const dates = wgetDates(), got = [], t0 = Date.now(), n = dates.length;
   let timer, dayStart = Date.now(), i = 0;
@@ -1431,10 +1438,12 @@ async function fetchWget() {
   wgetBuild(got);
   const okN = got.filter(x => x.ok).length, newN = got.filter(x => x.ok && x.from === "acis").length, fails = got.filter(x => !x.ok);
   const secs = Math.round((Date.now() - t0) / 1000);
-  wgetProg(95, `Downloaded - checking the data again ...${done()}`);
-  try {
-    if (lastSource !== "github" && dropped.length) await processDropped(); else await loadAndProcess();
-  } catch (e) { fails.push({ date: "re-check", error: e.message }); }
+  if (!opt.noRecheck) {
+    wgetProg(95, `Downloaded - checking the data again ...${done()}`);
+    try {
+      if (lastSource !== "github" && dropped.length) await processDropped(); else await loadAndProcess();
+    } catch (e) { fails.push({ date: "re-check", error: e.message }); }
+  }
   const login = got.some(x => x.code === 401);
   wgetProg(100, (fails.length ? `<b>Finished with problems</b> (${secs} s): ` : `<b>Done</b> (${secs} s): `) +
     `${okN} of ${n} day(s) loaded - ${newN} new from ACIS, ${okN - newN} kept on the server` +
@@ -1443,8 +1452,30 @@ async function fetchWget() {
     fails.length ? "fail" : "ok");
   $("wgetBtn").textContent = "Fetch Wget";
   wgetBusy = false; $("wgetBtn").disabled = false;
+  return { ok: okN, n, fails: fails.length };
 }
-$("wgetBtn").addEventListener("click", fetchWget);
+$("wgetBtn").addEventListener("click", () => fetchWget());
+
+/* ---------- FETCH ALL: GO + Fetch Wget together, then one check ---------- */
+async function fetchAll() {
+  if (busy || wgetBusy) return;
+  const b = $("fetchAllBtn"); b.disabled = true; b.textContent = "Fetching all ...";
+  const t0 = Date.now(), say = h => $("fetchAllHint").innerHTML = h;
+  const tm = setInterval(() => say(`Running: stations (GitHub workflow) and Wget (ACIS) ... ${Math.round((Date.now() - t0) / 1000)} s - progress below`), 1000);
+  let w = null;
+  try {
+    const pw = fetchWget({ force: true, noRecheck: true }).then(r => (w = r));   // Wget in parallel with the workflow
+    await go(true);                                                               // stations: workflow + load + check
+    await pw;
+    await loadAndProcess();                                                       // one more check with the Wget days included
+  } catch (e) { say(`<span class="c-red">Fetch all failed: ${esc(e.message)}</span>`); clearInterval(tm); b.disabled = false; b.textContent = "FETCH ALL: stations + Wget"; return; }
+  clearInterval(tm);
+  const S = R?.status?.stations || {}, called = Object.values(S).filter(x => !x.skipped), okS = called.filter(x => x.ok).length;
+  say(`<span class="${w && w.fails ? "c-amb" : "c-grn"}">Done in ${Math.round((Date.now() - t0) / 1000)} s - stations: ${okS} of ${called.length} answered` +
+    (w ? `; Wget: ${w.ok} of ${w.n} day(s)` : "") + ` (${new Date(loggerNow()).toISOString().slice(11, 16)} GMT-6)</span>`);
+  b.disabled = false; b.textContent = "FETCH ALL: stations + Wget";
+}
+$("fetchAllBtn").addEventListener("click", fetchAll);
 
 /* ---------- Correction rules (button) ---------- */
 function rulesHtml() {
