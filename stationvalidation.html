@@ -503,7 +503,7 @@ function process(texts, status, excludeSet) {
   let bad = 0;
   for (const item of texts) {
     const text = typeof item === "string" ? item : item.text;
-    const src = { name: typeof item === "string" ? "data" : item.name, kind: (typeof item === "object" && item.kind) || "dropped", rows: 0, stns: new Set(), withData: new Set(), first: Infinity, last: -Infinity };
+    const src = { name: typeof item === "string" ? "data" : item.name, kind: (typeof item === "object" && item.kind) || "dropped", text, rows: 0, stns: new Set(), withData: new Set(), first: Infinity, last: -Infinity };
     srcStats.push(src);
     for (const ln of text.split(/\r?\n/)) {
       if (!ln.trim()) continue;
@@ -925,8 +925,24 @@ function drawSources() {
   const both = gh.length && dr.length ? ` - ${[...ghStns].filter(x => drStns.has(x)).length} stations in both` : "";
   $("srcLine").innerHTML = `<b>${D.has.size} stations with data in total</b> - ${parts.join(" + ")}${both}` +
     `<table class="dt" style="margin-top:6px;width:auto"><tr><th class="l">Source</th><th class="l">File</th><th>Stations with data</th><th>Stations</th><th>Rows</th><th class="l">Covers</th></tr>` +
-    R.srcStats.map(s => `<tr><td class="l">${s.kind === "github" ? "GitHub" : s.kind === "wget" ? "Wget (server)" : "Dropped"}</td><td class="l">${esc(s.name)}</td><td>${s.withData.size}</td><td>${s.stns.size}</td><td>${s.rows.toLocaleString()}</td><td class="l">${rng(s)}</td></tr>`).join("") + `</table>`;
+    R.srcStats.map(s => `<tr><td class="l">${s.kind === "github" ? "GitHub" : s.kind === "wget" ? "Wget (server)" : "Dropped"}</td><td class="l"><a href="#" class="srcdl" data-i="${R.srcStats.indexOf(s)}" title="Download this file exactly as it was loaded (no corrections)">${esc(s.name)}</a></td><td>${s.withData.size}</td><td>${s.stns.size}</td><td>${s.rows.toLocaleString()}</td><td class="l">${rng(s)}</td></tr>`).join("") + `</table>`;
 }
+
+// click a file name in the source table: download that file as loaded
+$("srcLine").addEventListener("click", e => {
+  const a = e.target.closest ? e.target.closest("a.srcdl") : null;
+  if (!a || !R) return;
+  e.preventDefault();
+  const src = R.srcStats[+a.getAttribute("data-i")];
+  if (!src || src.text == null) return;
+  let name = src.name;
+  if (src.kind === "github") name = "github_" + name;                          // e.g. github_2026-11-30.csv
+  if (src.kind === "wget") { const d = wgetInfo.filter(x => x.ok).map(x => x.date); name = `wget_data_server_${d[0] || ""}${d.length > 1 ? "_to_" + d[d.length - 1] : ""}.csv`; }
+  const b = document.createElement("a");
+  b.href = URL.createObjectURL(new Blob([src.text], { type: "text/csv" }));
+  b.download = name; document.body.appendChild(b); b.click(); b.remove();
+  setTimeout(() => URL.revokeObjectURL(b.href), 5000);
+});
 
 function drawCards() {
   drawSources();
@@ -1146,7 +1162,8 @@ function loadList(url, idCol, nameCol, done) {
 loadList(STATION_LIST_URL, "Stn. ID", "Station Name", m => { ipList = m; });
 loadList(ALL_LIST_URL, "StationID", "StationName", m => { allList = m; });
 function refList() {
-  if (lastSource !== "github") {
+  // only logger data loaded -> compare with stationIP.csv (the loggers); Wget or dropped files loaded too -> the full station list
+  if (lastSource !== "github" || (R && R.srcStats && R.srcStats.some(x => x.kind !== "github"))) {
     if (!allList && !ipList) return null;
     const m = new Map(allList || []); if (ipList) for (const [k, v] of ipList) if (!m.has(k)) m.set(k, v);
     return { map: m, name: ipList && allList ? "station list" : allList ? "SfcMap stations.csv" : "stationIP.csv" };
