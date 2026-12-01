@@ -366,6 +366,9 @@ function nextBganWindow(d) {
 function bganWindowEnd(d) { const m = d.getMinutes(), s = BGAN_MINUTES.find(x => m >= x && m < x + BGAN_WINDOW_LEN); const e = new Date(d); e.setMinutes(s + BGAN_WINDOW_LEN, 0, 0); return e; }
 const mmss = ms => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${pad2(s % 60)}`; };
 let busy = false;
+// BGAN terminals do not accept connections from GitHub (tested in the :05 slot, Nov 30 2026: no answer on port 8000 or 6785).
+// The button stays off until another route exists (Element 360, office LoggerNet). The clock and window timer keep running.
+const BGAN_DISABLED = true;
 function tick() {
   const now = new Date(), lg = new Date(loggerNow());
   const open = inBganWindow(now);
@@ -386,8 +389,10 @@ function tick() {
   c.className = "clock " + cls;
   c.innerHTML = `${pad2(lg.getUTCHours())}:${pad2(lg.getUTCMinutes())}:${pad2(lg.getUTCSeconds())}<small>GMT-6 &middot; ${MONTHS[lg.getUTCMonth()]} ${lg.getUTCDate()}</small>`;
   const b = $("bganBtn");
-  b.textContent = btnTxt;
-  b.disabled = !open || busy;
+  b.textContent = BGAN_DISABLED ? btnTxt.replace(/^Fetch BGAN/, "BGAN") + " (off)" : btnTxt;
+  b.disabled = BGAN_DISABLED || !open || busy;
+  b.title = BGAN_DISABLED ? "Turned off: the BGAN terminals do not answer GitHub (tested Nov 30 in the :05 slot). The timer still shows the :05/:20/:35/:50 windows." : "Fetch only the BGAN stations. Only allowed at :05, :20, :35 and :50 past the hour (2 minutes each)";
+  if (BGAN_DISABLED) hint += ` <span class="c-mute">Fetch BGAN is turned off - the BGAN terminals do not answer GitHub (only your office LoggerNet / Element 360 can reach them).</span>`;
   b.classList.toggle("alert", cls === "alert");
   $("bganHint").innerHTML = hint;
 }
@@ -1328,7 +1333,7 @@ $("goBtn").addEventListener("click", () => go(true));
 $("procBtn").addEventListener("click", () => go(false));
 $("ghBtn").addEventListener("click", () => go(false, true));
 $("retryBtn").addEventListener("click", () => { const f = failedIds(); if (f.length) go(true, false, false, f); });
-$("bganBtn").addEventListener("click", () => { if (inBganWindow()) go(true, false, true); });
+$("bganBtn").addEventListener("click", () => { if (!BGAN_DISABLED && inBganWindow()) go(true, false, true); });
 // open the page with the last saved station IP data already loaded
 setTimeout(async () => { await Promise.all([loadWgetSaved(), avLoad()]); go(false, true); }, 300);
 
