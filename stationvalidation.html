@@ -186,6 +186,7 @@
           </label>
           <button class="btn export" id="exportBtn" disabled>Export master.csv</button>
           <button class="btn export" id="exportTodayBtn" disabled title="Only today's rows from 06:00 GMT-6 onward, in the master.csv format">Export today from 06:00</button>
+          <button class="btn" id="exportRawBtn" disabled title="The data exactly as received - no corrections at all (no zero-record removal, interpolation, calm wind, rounding fix, wind direction fill or 06:00 max/min). Only duplicate station-hours and the Stations to remove are left out. Same master.csv columns, sorted by station and time">Export unchanged csv</button>
         </div>
       </div>
     </div>
@@ -517,6 +518,9 @@ function process(texts, status, excludeSet) {
   for (let i = 0; i < rows.length; i++) if (rows[i].ok) seen.set(rows[i].stn + "|" + rows[i].t, i);
   const uniq = rows.filter((r, i) => !r.ok || seen.get(r.stn + "|" + r.t) === i);
   rows.length = 0; rows.push(...uniq);
+  // unchanged copy (for "Export unchanged"): values exactly as received, before any correction - only duplicates and removed stations left out
+  const raw = rows.map(r => ({ stn: r.stn, t: r.t, ok: r.ok, c: r.c.slice() }))
+    .sort((a, b) => a.stn < b.stn ? -1 : a.stn > b.stn ? 1 : (a.ok ? a.t : 9e15) - (b.ok ? b.t : 9e15));
 
   /* ---- zero records: T = 0, RH = 0 and wind speed = 0 together = broken station -> row removed ---- */
   const zeroList = [], zeroHours = new Set();
@@ -700,7 +704,7 @@ function process(texts, status, excludeSet) {
   /* ---- sort by station then date + hour ---- */
   rows.sort((a, b) => a.stn < b.stn ? -1 : a.stn > b.stn ? 1 : (a.ok ? a.t : 9e15) - (b.ok ? b.t : 9e15));
 
-  return { rows, tMin, tMax, nH, byStn, interpEv, edgeEv, brokenEv, added, interpCells, calmList, fixes, tFix, rhFix,
+  return { rows, raw, tMin, tMax, nH, byStn, interpEv, edgeEv, brokenEv, added, interpCells, calmList, fixes, tFix, rhFix,
            pcpList, hList, extList, fillList, sixRows, tCells, rhCells, partial, unfinished, bad, exCount, excludeSet, status, srcStats, zeroList, zeroHours, emptyList, emptyHours, dirList };
 }
 
@@ -1097,6 +1101,12 @@ function download(rows, name) {
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 $("exportBtn").addEventListener("click", () => { if (R) download(R.rows, "master.csv"); });
+$("exportRawBtn").addEventListener("click", () => {
+  if (!R || !R.raw) return;
+  if (!R.raw.length) { alert("No data loaded - press GO, Load saved data or Fetch Wget first."); return; }
+  const n = new Date(loggerNow());
+  download(R.raw, `master_unchanged_${n.toISOString().slice(0, 10)}_${pad2(n.getUTCHours())}${pad2(n.getUTCMinutes())}.csv`);
+});
 $("exportTodayBtn").addEventListener("click", () => {
   if (!R) return;
   const from = todayNaive() + 6 * H;                         // today 06:00 GMT-6
@@ -1188,12 +1198,12 @@ $("clearAllBtn").addEventListener("click", () => {
   $("out").classList.add("hidden"); $("detailPanel").classList.add("hidden");
   $("wfPanel").classList.add("hidden"); $("wfLog").innerHTML = ""; $("wfSteps").innerHTML = "";
   $("availBox").innerHTML = ""; $("report").innerHTML = ""; $("cards").innerHTML = ""; $("srcLine").innerHTML = "";
-  $("exportBtn").disabled = $("exportTodayBtn").disabled = true;
+  $("exportBtn").disabled = $("exportTodayBtn").disabled = $("exportRawBtn").disabled = true;
   showFailed();
 });
 $("dropClear").addEventListener("click", () => {
   dropped = []; showDropInfo();
-  if (lastSource !== "github") { R = null; $("out").classList.add("hidden"); $("exportBtn").disabled = $("exportTodayBtn").disabled = true; }
+  if (lastSource !== "github") { R = null; $("out").classList.add("hidden"); $("exportBtn").disabled = $("exportTodayBtn").disabled = $("exportRawBtn").disabled = true; }
   lastSource = "github";
 });
 $("combineGh").checked = store.get("stationHourlyCombineGh", "1") === "1";
@@ -1211,7 +1221,7 @@ async function processDropped() {
   } else lastSource = "drop";
   R = process(texts, status, ex);
   $("out").classList.remove("hidden");
-  $("exportBtn").disabled = $("exportTodayBtn").disabled = R.rows.length === 0;
+  $("exportBtn").disabled = $("exportTodayBtn").disabled = $("exportRawBtn").disabled = R.rows.length === 0;
   drawCards(); drawTimeline(); drawReport();
   if (selStn && grid && grid.list.includes(selStn)) drawDetail(); else $("detailPanel").classList.add("hidden");
   showFailed();
@@ -1275,7 +1285,7 @@ async function loadAndProcess() {
   const ex = new Set($("exclude").value.split(/[\s,;]+/).map(s => s.trim().toUpperCase()).filter(Boolean));
   R = process(texts, status, ex);
   $("out").classList.remove("hidden");
-  $("exportBtn").disabled = $("exportTodayBtn").disabled = R.rows.length === 0;
+  $("exportBtn").disabled = $("exportTodayBtn").disabled = $("exportRawBtn").disabled = R.rows.length === 0;
   drawCards(); drawTimeline(); drawReport();
   if (selStn) drawDetail();
   wfSayMaybe(`Loaded ${texts.length} day file(s), ${R.rows.length.toLocaleString()} rows.`);
