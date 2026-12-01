@@ -63,6 +63,9 @@
   .av-nf { fill: #eef0f3; stroke: #c9ced6; stroke-width: .6; stroke-dasharray: 2 1.5; }
   .av-ip { fill: #fff; stroke: #9aa3b2; stroke-width: .6; }
   .av-bz { fill: var(--no); }
+  .tlctl { display: flex; align-items: center; gap: 8px; font-size: 13px; margin: -4px 0 8px; color: var(--mute); }
+  .tlctl input[type=range] { width: 220px; accent-color: var(--ok); }
+  .tlctl b { color: var(--ink); min-width: 120px; }
   .av-key { fill: #f59e0b; fill-opacity: .10; stroke: #f59e0b; stroke-width: 1.2; pointer-events: none; }
   .av-keyl { fill: #b45309; font-weight: 700; font-size: 10px; }
   .av-sn { fill: var(--ok); fill-opacity: .32; }
@@ -260,6 +263,11 @@
 
   <section class="panel">
     <h2>Data availability timeline <span class="count" id="availCount"></span></h2>
+    <div class="tlctl" title="Hide older hours - drag left to show fewer days. Saved in this browser.">
+      Show <input type="range" id="tlDays" min="1" max="1" value="1"> <b id="tlDaysLbl"></b>
+      <button class="btn" id="tlAll" style="padding:2px 10px;font-size:12px">All</button>
+      <button class="btn" id="tlToday" style="padding:2px 10px;font-size:12px">Last 1 day</button>
+    </div>
     <div class="availbox" id="availBox"></div>
     <div class="legend">
       <span><span class="swc" style="background:rgba(245,158,11,.25);outline:1.5px solid #f59e0b"></span>06:00 and 12:00 GMT-6 (the daily check hours)</span>
@@ -802,13 +810,21 @@ function drawTimeline() {
   const nT = Math.round((tEnd - R.tMin) / H) + 1, nS = list.length, mL = 52, mR = 8, RHt = 11, SH = 70;
   const inProgress = i => live && R.tMin + i * H >= nowRec;
   const notFetched = i => live && !inProgress(i) && (i >= R.nH || (fetchedH !== null && R.tMin + i * H > fetchedH));
-  const W = Math.max(480, box.clientWidth - 4), cw = (W - mL - mR) / nT, Ht = nS * RHt;
+  // "Show last" slider: hide older hours (c0 = first column shown; counted back from the last column, whole days)
+  const totDays = Math.max(1, Math.ceil(nT / 24)), sl = $("tlDays");
+  sl.max = totDays; let showD = parseInt(store.get("stationHourlyTlDays", "0"), 10) || 0;   // 0 = all
+  if (showD <= 0 || showD > totDays) showD = totDays;
+  sl.value = showD;
+  $("tlDaysLbl").textContent = showD >= totDays ? `all ${totDays} day${totDays > 1 ? "s" : ""}` : `last ${showD} day${showD > 1 ? "s" : ""} (of ${totDays})`;
+  const c0 = Math.max(0, nT - showD * 24), nV = nT - c0;
+  const W = Math.max(480, box.clientWidth - 4), cw = (W - mL - mR) / nV, Ht = nS * RHt;
+  const X = i => mL + (i - c0) * cw;
   const counts = new Array(nT).fill(0), seenCnt = new Array(nT).fill(0);
   let g = "", top = "";
   list.forEach((id, row) => {
     const m = at.get(id) || new Map();
     const skipped = !!R.status?.stations?.[id]?.skipped;
-    for (let i = 0; i < nT; i++) {
+    for (let i = c0; i < nT; i++) {
       let st = cellState(m.get(i));
       if (st === "no" && R.zeroHours.has(id + "|" + (R.tMin + i * H))) st = "bz";
       else if (st === "no" && inProgress(i)) st = "ip";
@@ -818,7 +834,7 @@ function drawTimeline() {
       else if (st === "no" && !m.size && !avAny(id)) st = "ns";
       if (st === "ok" || st === "in") counts[i]++;
       else if (st === "sn") seenCnt[i]++;
-      g += `<rect class="av-${st}" x="${(mL + i * cw + 0.5).toFixed(1)}" y="${row * RHt + 0.5}" width="${Math.max(0.5, cw - 1).toFixed(1)}" height="${RHt - 1}"/>`;
+      g += `<rect class="av-${st}" x="${(X(i) + 0.5).toFixed(1)}" y="${row * RHt + 0.5}" width="${Math.max(0.5, cw - 1).toFixed(1)}" height="${RHt - 1}"/>`;
     }
     g += `<text class="ch-text" x="${mL - 5}" y="${row * RHt + RHt - 2}" text-anchor="end" style="font-size:9px${skipped ? ";fill:#9aa3b2" : ""}">${esc(id)}${R.status?.stations?.[id]?.bgan ? "*" : ""}</text>`;
   });
@@ -826,8 +842,8 @@ function drawTimeline() {
   top += `<text class="ch-text" x="${mL - 5}" y="14" text-anchor="end">${nS}</text><text class="ch-text" x="${mL - 5}" y="42" text-anchor="end">0</text>`;
   let prevDay = null, lastLbl = -1e9;
   const hStep = [1, 2, 3, 6, 12].find(st => st * cw >= 18) || 12;
-  for (let i = 0; i < nT; i++) {
-    const t = R.tMin + i * H, d = new Date(t), day = ymd(t), x = mL + i * cw;
+  for (let i = c0; i < nT; i++) {
+    const t = R.tMin + i * H, d = new Date(t), day = ymd(t), x = X(i);
     if (day !== prevDay) {
       top += `<line class="ch-major" x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="4" y2="${SH}"/>`;
       if (x - lastLbl >= 48) { top += `<text class="ch-text" x="${(x + 2).toFixed(1)}" y="${SH - 4}">${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}</text>`; lastLbl = x; }
@@ -851,7 +867,7 @@ function drawTimeline() {
   }
   // "now" line on the GMT-6 clock (the hour being recorded is the column ending at that time)
   if (live) {
-    const xn = mL + ((lgNow - R.tMin) / H + 1) * cw;      // inside the column of the hour being recorded (17:48 -> in the 18 column)
+    const xn = mL + ((lgNow - R.tMin) / H + 1 - c0) * cw;      // inside the column of the hour being recorded (17:48 -> in the 18 column)
     if (xn > mL && xn < W - mR) {
       const lab = `now ${pad2(new Date(lgNow).getUTCHours())}:${pad2(new Date(lgNow).getUTCMinutes())}`;
       g += `<line x1="${xn.toFixed(1)}" x2="${xn.toFixed(1)}" y1="0" y2="${Ht}" stroke="#d33a2f" stroke-width="1.2" pointer-events="none"/>`;
@@ -870,11 +886,11 @@ function drawTimeline() {
     ? `Now ${fmtT(lgNow).slice(0, 11)}${pad2(new Date(lgNow).getUTCHours())}:${pad2(new Date(lgNow).getUTCMinutes())} (GMT-6) - recording ${fmtT(nowRec).slice(11)} &nbsp;|&nbsp; latest data ${fmtT(R.tMax)}: ${counts[lastDataI]} of ${nS} stations` +
       (nfH > 0 ? ` &nbsp;|&nbsp; <b class="c-amb">${nfH} h not fetched yet - press GO</b>` : ` &nbsp;|&nbsp; <span class="c-grn">up to date</span>`)
     : `Latest hour ${fmtT(R.tMax)}: ${counts[nT - 1]} of ${nS} stations with data`;
-  grid = { list, at, mL, cw, RHt, nT, W };
+  grid = { list, at, mL, cw, RHt, nT, W, c0 };
 
   const tip = $("avTip"), gsvg = $("avGrid"), tsvg = $("avTop");
   const pos = (e, svg) => { const b = svg.getBoundingClientRect(); return { x: (e.clientX - b.left) * (W / b.width), y: e.clientY - b.top }; };
-  const colOf = x => { const c = Math.floor((x - mL) / cw); return c >= 0 && c < nT ? c : -1; };
+  const colOf = x => { const c = Math.floor((x - mL) / cw) + c0; return c >= c0 && c < nT ? c : -1; };
   const showTip = (e, html) => { const b = box.getBoundingClientRect(); let left = e.clientX - b.left + 14;
     tip.innerHTML = html; tip.classList.remove("hidden"); if (left > box.clientWidth - 250) left -= 264;
     tip.style.left = Math.max(0, left) + "px"; tip.style.top = (e.clientY - b.top + 14) + "px"; };
@@ -903,12 +919,15 @@ function drawTimeline() {
   tsvg.addEventListener("mouseleave", hide);
   updateSel();
 }
+$("tlDays").addEventListener("input", () => { const v = +$("tlDays").value; store.set("stationHourlyTlDays", v >= +$("tlDays").max ? "0" : String(v)); if (R) drawTimeline(); });
+$("tlAll").addEventListener("click", () => { store.set("stationHourlyTlDays", "0"); if (R) drawTimeline(); });
+$("tlToday").addEventListener("click", () => { store.set("stationHourlyTlDays", "1"); if (R) drawTimeline(); });
 function updateSel() {
   if (!grid) return;
   const r = $("avSelRow"), c = $("avSelCol"), row = grid.list.indexOf(selStn);
   if (row < 0) { r.style.display = c.style.display = "none"; return; }
   r.style.display = ""; r.setAttribute("y", row * grid.RHt);
-  c.style.display = ""; c.setAttribute("x", (grid.mL + selH * grid.cw).toFixed(1));
+  if (selH < (grid.c0 || 0)) { c.style.display = "none"; } else { c.style.display = ""; c.setAttribute("x", (grid.mL + (selH - (grid.c0 || 0)) * grid.cw).toFixed(1)); }
 }
 
 // where a row came from, in words: [short label, longer text]
