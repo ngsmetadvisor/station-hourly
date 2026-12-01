@@ -129,6 +129,8 @@
   .spill .dot { width: 9px; height: 9px; border-radius: 50%; background: #9ca3af; }
   .spill.on { background: #dcfce7; color: #166534; border-color: #86efac; }
   .spill.on .dot { background: var(--ok); box-shadow: 0 0 6px var(--ok); }
+  .spill.part { background: #fef3c7; color: #92400e; border-color: #fcd34d; }
+  .spill.part .dot { background: #f59e0b; box-shadow: 0 0 6px #f59e0b; }
   .spill small { font-weight: 400; opacity: .8; }
   .spill.total { background: #1d2330; color: #fff; border-color: #1d2330; }
   .spill.total.on { background: #14532d; color: #fff; border-color: #14532d; }
@@ -224,6 +226,16 @@
       </label>
       <button class="btn" id="bganReset" title="Put the list back to the default">Reset list</button>
     </div>
+  </details>
+  <details class="bganset">
+    <summary>Campbell (other agency) station list (saved in this browser)</summary>
+    <div class="controls" style="margin-top:6px">
+      <label class="f" style="flex:1;min-width:320px">Campbell Sci stations from other agencies (e.g. in CAMPBELLSCI_MXMN.csv) - edit the list
+        <input type="text" id="campList" style="width:100%" placeholder="e.g. AB1 AB2 ... - empty = the pill is green as soon as any station is in">
+      </label>
+    </div>
+    <div class="hint" style="margin-top:4px">CAMPBELLSCI*.csv files: stations in the BGAN list count as <b>BGAN</b>, all others as <b>Campbell (other)</b>.
+      A pill is <b class="c-grn">green</b> when every station in its list has data, <b class="c-amb">yellow</b> when only some do.</div>
   </details>
   <div class="rules hidden" id="rulesBox"></div>
   <div class="pills" id="srcPills"></div>
@@ -412,6 +424,9 @@ function tick() {
 tick(); setInterval(tick, 1000);
 setInterval(() => { try { drawPills(); } catch (e) {} }, 60000);
 $("bganReset").addEventListener("click", () => { $("bgan").value = DEFAULT_BGAN; store.set("stationHourlyBgan", DEFAULT_BGAN); });
+$("campList").value = store.get("stationHourlyCampbell", "");
+$("campList").addEventListener("change", () => { $("campList").value = [...campSet()].join(" "); store.set("stationHourlyCampbell", $("campList").value); drawPills(); });
+function campSet() { return new Set($("campList").value.split(/[\s,;]+/).map(x => x.trim().toUpperCase()).filter(Boolean)); }
 function bganSet() { return new Set($("bgan").value.split(/[\s,;]+/).map(x => x.trim().toUpperCase()).filter(Boolean)); }
 
 /* ---------- days hint ---------- */
@@ -902,11 +917,11 @@ function rowSource(r) {
   if (r.isNew) return ["added", "hour added by interpolation (no source)"];
   const k = srcKind(r), file = r.grp && r.grp.startsWith("drop:") ? r.grp.slice(5) : "";
   if (k === "ip") return ["IP logger", "Campbell Sci logger read by IP (GitHub workflow, data/*.csv)"];
-  if (k === "bgan") return ["BGAN", "BGAN station - Fetch BGAN (GitHub workflow)"];
+  if (k === "bgan") return ["BGAN", file ? "BGAN station - dropped file " + file : "BGAN station - Fetch BGAN (GitHub workflow)"];
   if (k === "wget") return ["Wget", file === "wget_data_server.csv" ? "ACIS via Fetch Wget (kept on the server)" : "ACIS - dropped file " + file];
   if (k === "fts") return ["FTS", "autocaller - dropped file " + file];
   if (k === "fires") return ["FIRES", "FIRES database export - dropped file " + file];
-  return ["CSV", "dropped file " + file];
+  return [/^campbellsci/i.test(file) ? "Campbell" : "CSV", (/^campbellsci/i.test(file) ? "other agency Campbell Sci - " : "") + "dropped file " + file];
 }
 function drawDetail() {
   if (!selStn) return;
@@ -1581,16 +1596,17 @@ let rt; window.addEventListener("resize", () => { clearTimeout(rt); rt = setTime
 //   fires    - FIRES export dropped in the missing-stations box
 const SOURCES = [
   { key: "ip",       label: "IP (Campbell Sci)", tip: "Campbell Sci loggers read by IP through the GitHub workflow" },
-  { key: "bgan",     label: "BGAN",              tip: "BGAN stations - from Element 360 (not available yet, to investigate) or the Fetch BGAN button" },
+  { key: "bgan",     label: "BGAN",              tip: "BGAN stations - from CAMPBELLSCI*.csv (stations in the BGAN list), Element 360, or the Fetch BGAN button. Green = every BGAN station has data, yellow = some" },
   { key: "wget",     label: "Wget",              tip: "ACIS hourly FIRES data - Fetch Wget (kept on the server) or wget_data_<date>_<time>_<length>.csv from the .bat, dropped on this page" },
   { key: "fts",      label: "FTS",               tip: "fts*.csv from the autocaller, dropped on this page" },
-  { key: "campbell", label: "Campbell (other)",  tip: "other Campbell Sci CSV files dropped on this page" },
+  { key: "campbell", label: "Campbell (other)",  tip: "Other agencies' Campbell Sci stations - CAMPBELLSCI*.csv (stations not in the BGAN list) or other CSV files dropped on this page. Green = every station in the Campbell list has data, yellow = some" },
   { key: "fires",    label: "FIRES",             tip: "FIRES database export (station_id, weather_date ...) dropped on this page, or dropped in the missing-stations box (counts for the whole day)" },
 ];
 function srcKind(r) {
   if (r.grp === "github") return bganSet().has(r.stn.toUpperCase()) ? "bgan" : "ip";
   const name = (r.grp || "").replace(/^drop:/, "").toLowerCase();
   if (firesFiles.has(name)) return "fires";
+  if (name.startsWith("campbellsci")) return bganSet().has(r.stn.toUpperCase()) ? "bgan" : "campbell";   // CAMPBELLSCI_MXMN.csv
   if (name.startsWith("wget_data")) return "wget";
   if (name.startsWith("fts")) return "fts";
   return "campbell";
@@ -1600,17 +1616,28 @@ function pillTarget() { const lg = new Date(loggerNow()); return lg.getUTCHours(
 function drawPills() {
   const el = $("srcPills"); if (!el) return;
   const today = ymd(todayNaive()), hh = pillTarget(), day = (typeof msLog !== "undefined" && msLog.seen && msLog.seen[today]) || {};
-  const count = {}; SOURCES.forEach(s => count[s.key] = 0);
+  const count = {}, got = {}; SOURCES.forEach(s => { count[s.key] = 0; got[s.key] = new Set(); });
   const any = new Set();                                  // every station with data at this hour, from any source (counted once)
   for (const [id, src] of Object.entries(day)) {
     const parts = src.split(", ");
     for (const s of SOURCES) {
-      if (s.key === "fires" ? parts.includes("FIRES") : parts.includes(`${s.key} ${hh}`) || (s.key === "ip" && parts.includes(`logger ${hh}`)) || (s.key === "campbell" && parts.includes(`csv ${hh}`))) { count[s.key]++; any.add(id); }
+      if (s.key === "fires" ? parts.includes("FIRES") : parts.includes(`${s.key} ${hh}`) || (s.key === "ip" && parts.includes(`logger ${hh}`)) || (s.key === "campbell" && parts.includes(`csv ${hh}`))) { count[s.key]++; got[s.key].add(id.toUpperCase()); any.add(id); }
     }
   }
   const listN = (typeof msLog !== "undefined" && msLog.list && msLog.list.stations) ? msLog.list.stations.length : 0;
   el.innerHTML = `<span>Data in for <b>${hh}:00 GMT-6</b> today (${today}) - shared by all computers:</span>` +
-    SOURCES.map(s => `<span class="spill jump ${count[s.key] ? "on" : ""}" data-src="${s.key}" title="${esc(s.tip)} - click to see its stations"><span class="dot"></span>${esc(s.label)}${count[s.key] ? ` <small>${count[s.key]} stn</small>` : ""}</span>`).join("") +
+    SOURCES.map(s => {
+      // BGAN and Campbell (other) are compared with their station lists: all in = green, some = yellow
+      const L = s.key === "bgan" ? bganSet() : s.key === "campbell" ? campSet() : null;
+      let cls = count[s.key] ? "on" : "", extra = count[s.key] ? ` <small>${count[s.key]} stn</small>` : "", tip = s.tip;
+      if (L && L.size) {
+        const have = [...L].filter(x => got[s.key].has(x)), miss = [...L].filter(x => !got[s.key].has(x));
+        cls = have.length === L.size ? "on" : have.length ? "part" : "";
+        extra = have.length ? ` <small>${have.length} / ${L.size} stn</small>` : "";
+        tip += `\n${have.length} of ${L.size} in the list have data at ${hh}:00` + (miss.length ? ` - missing: ${miss.join(", ")}` : "");
+      }
+      return `<span class="spill jump ${cls}" data-src="${s.key}" title="${esc(tip)} - click to see its stations"><span class="dot"></span>${esc(s.label)}${extra}</span>`;
+    }).join("") +
     `<span class="spill jump total ${any.size ? "on" : ""}" data-src="total" title="Click to see the stations by source. Stations with data at ${hh}:00 from any source, each station counted once${listN ? " - out of the " + listN + " in the station list" : ""}"><span class="dot"></span>Total <small>${any.size}${listN ? " / " + listN : ""} stn</small></span>` +
     (hh === "06" ? `<span>(switches to 12:00 at noon)</span>` : "");
 }
