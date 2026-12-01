@@ -919,6 +919,8 @@ function drawTimeline() {
   tsvg.addEventListener("mouseleave", hide);
   updateSel();
 }
+// typing stations to remove: check the data again so the timeline, report and counts match (Enter or leaving the box)
+$("exclude").addEventListener("change", () => { if (R && !busy) go(false); });
 $("tlDays").addEventListener("input", () => { const v = +$("tlDays").value; store.set("stationHourlyTlDays", v >= +$("tlDays").max ? "0" : String(v)); if (R) drawTimeline(); });
 $("tlAll").addEventListener("click", () => { store.set("stationHourlyTlDays", "0"); if (R) drawTimeline(); });
 $("tlToday").addEventListener("click", () => { store.set("stationHourlyTlDays", "1"); if (R) drawTimeline(); });
@@ -1203,7 +1205,11 @@ $("srcPills").addEventListener("click", e => {
 });
 
 /* ---------- export ---------- */
+// Stations to remove are always taken out at export time too, even if they were typed after the data was checked
+function exclSet() { return new Set($("exclude").value.split(/[\s,;]+/).map(s => s.trim().toUpperCase()).filter(Boolean)); }
 function download(rows, name) {
+  const ex = exclSet();
+  if (ex.size) rows = rows.filter(r => !ex.has(String(r.stn || r.c[0]).toUpperCase()));
   const out = rows.map(r => r.c.join(",")).join("\r\n") + (rows.length ? "\r\n" : "");
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([out], { type: "text/csv" }));
