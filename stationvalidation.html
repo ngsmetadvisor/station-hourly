@@ -185,12 +185,11 @@
         <div class="gl">Or drop CSV files <span style="text-transform:none;font-weight:400;letter-spacing:0">- master.csv, Goesdata-*.csv, wget_data, fts or the daily files; same rules, no fetch</span></div>
         <div id="drop">
           <b>Drop CSV files here</b> or click to choose
-          <div class="hint" style="margin-top:4px">Files add up - drop more at any time. A file with the same name replaces the old one. Number of days is not applied to dropped files (only to the GitHub data if included); stations to remove is.</div>
+          <div class="hint" style="margin-top:4px">Files add up - drop more at any time. A file with the same name replaces the old one. Checked together with the IP logger data (GitHub) and the Wget data - where two have the same station + hour, the logger value is kept. Number of days is not applied to dropped files; stations to remove is.</div>
           <input type="file" id="dropFile" accept=".csv,.txt" multiple class="hidden">
         </div>
         <div class="filebar">
           <div id="dropInfo">No files dropped.</div>
-          <label class="tg" title="Load the data saved on GitHub (for the Number of days) together with the dropped files"><input type="checkbox" id="combineGh"><span class="sw"></span>Include GitHub data</label>
           <button class="btn danger" id="dropClear" disabled>Clear dropped files</button>
         </div>
       </div>
@@ -1219,19 +1218,17 @@ $("dropClear").addEventListener("click", () => {
   if (lastSource !== "github") { R = null; $("out").classList.add("hidden"); $("exportBtn").disabled = $("exportTodayBtn").disabled = $("exportRawBtn").disabled = true; }
   lastSource = "github";
 });
-$("combineGh").checked = store.get("stationHourlyCombineGh", "1") === "1";
-$("combineGh").addEventListener("change", () => { store.set("stationHourlyCombineGh", $("combineGh").checked ? "1" : "0"); if (dropped.length) processDropped(); });
 async function processDropped() {
   const ex = new Set($("exclude").value.split(/[\s,;]+/).map(s => s.trim().toUpperCase()).filter(Boolean));
   let texts = wgetTexts().concat(dropped.map(f => ({ name: f.name, text: f.text, kind: "dropped" }))), status = { stations: {} };
-  if ($("combineGh").checked) {
+  {                                     // dropped files are always checked together with the saved GitHub (IP logger) data
     try {
       const g = await loadGitHub();
       // dropped files first, GitHub last: where both have the same station + hour, the logger (GitHub) value is kept
       texts = texts.concat(g.texts); status = g.status || status;
       lastSource = "both";
     } catch (e) { lastSource = "drop"; $("dropInfo").innerHTML += ` <span class="c-red">(GitHub data could not be loaded: ${esc(e.message)})</span>`; }
-  } else lastSource = "drop";
+  }
   R = process(texts, status, ex);
   $("out").classList.remove("hidden");
   $("exportBtn").disabled = $("exportTodayBtn").disabled = $("exportRawBtn").disabled = R.rows.length === 0;
