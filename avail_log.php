@@ -7,7 +7,7 @@
  *   POST avail_log.php?action=save&from=YYYY-MM-DD   body: { "days": { "YYYY-MM-DD": { "STN": "<24 letters>" } } }
  *
  * One letter per hour (00..23, GMT-6): "." = not seen, i = IP logger, b = BGAN, w = Wget (ACIS),
- * f = FTS, c = other Campbell CSV. MERGED: once an hour is seen it stays seen (first source kept).
+ * f = FTS, c = other Campbell CSV, r = FIRES export. MERGED: once an hour is seen it stays seen (first source kept).
  * Kept for 62 days.
  */
 header('Content-Type: application/json; charset=utf-8');
@@ -39,7 +39,7 @@ foreach ($in['days'] as $d => $stns) {
   if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $d) || $d < $cut || !is_array($stns)) continue;
   foreach ($stns as $id => $s) {
     $id = strtoupper(trim((string)$id));
-    if (!preg_match('/^[A-Z0-9]{1,10}$/', $id) || !is_string($s) || !preg_match('/^[.ibwfc]{24}$/', $s)) continue;
+    if (!preg_match('/^[A-Z0-9]{1,10}$/', $id) || !is_string($s) || !preg_match('/^[.ibwfcr]{24}$/', $s)) continue;
     $old = $log[$d][$id] ?? str_repeat('.', 24);
     for ($h = 0; $h < 24; $h++) if ($old[$h] === '.' && $s[$h] !== '.') $old[$h] = $s[$h];
     $log[$d][$id] = $old;

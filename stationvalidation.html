@@ -498,11 +498,38 @@ function parseRowTime(c) {
   return Date.UTC(y0 < 100 ? 2000 + y0 : y0, m, d, h);
 }
 
+// FIRES database export (columns station_id, weather_date, dry_bulb_temperature, ...) -> master.csv rows
+// L/M/N/O use the hourly max/min (t_max_h, t_min_h, rh_max_h, rh_min_h), like the logger data
+const firesFiles = new Set();
+function isFiresExport(text) {
+  const h = (text.slice(0, 2000).split(/\r?\n/)[0] || "").toLowerCase();
+  return h.includes("station_id") && h.includes("weather_date") && h.includes("dry_bulb_temperature");
+}
+function firesToMaster(text) {
+  const lines = text.split(/\r?\n/).filter(l => l.trim());
+  const d = lines[0].includes("\t") ? "\t" : ",";
+  const hd = lines[0].split(d).map(x => x.trim().toLowerCase()), ix = n => hd.indexOf(n);
+  const I = { stn: ix("station_id"), dt: ix("weather_date"), t: ix("dry_bulb_temperature"), rh: ix("relative_humidity"),
+              wd: ix("wind_degrees"), ws: ix("wind_speed_kmh"), g: ix("wind_gust_kmh"), p: ix("rain_mm"),
+              tx: ix("t_max_h"), tn: ix("t_min_h"), rx: ix("rh_max_h"), rn: ix("rh_min_h") };
+  const v = (c, k) => I[k] >= 0 ? (c[I[k]] || "").trim() : "";
+  const out = [];
+  for (const ln of lines.slice(1)) {
+    const c = ln.split(d);
+    const m = /^(\d{4})-(\d{1,2})-(\d{1,2})[ T](\d{1,2}):/.exec(v(c, "dt"));
+    if (!m || !v(c, "stn")) continue;
+    out.push([v(c, "stn"), MONTHS[+m[2] - 1], +m[3], m[1], pad2(+m[4]) + ":00", v(c, "t"), v(c, "rh"), v(c, "wd"), v(c, "ws"),
+              v(c, "g"), v(c, "p"), v(c, "tx"), v(c, "tn"), v(c, "rx"), v(c, "rn")].join(","));
+  }
+  return out.join("\n");
+}
+
 function process(texts, status, excludeSet) {
   const rows = [], exCount = {}, srcStats = [];
   let bad = 0;
   for (const item of texts) {
-    const text = typeof item === "string" ? item : item.text;
+    let text = typeof item === "string" ? item : item.text;
+    if (typeof item === "object" && isFiresExport(text)) { text = firesToMaster(text); firesFiles.add(item.name.toLowerCase()); }
     const src = { name: typeof item === "string" ? "data" : item.name, kind: (typeof item === "object" && item.kind) || "dropped", text, rows: 0, stns: new Set(), withData: new Set(), first: Infinity, last: -Infinity };
     srcStats.push(src);
     for (const ln of text.split(/\r?\n/)) {
@@ -878,6 +905,7 @@ function rowSource(r) {
   if (k === "bgan") return ["BGAN", "BGAN station - Fetch BGAN (GitHub workflow)"];
   if (k === "wget") return ["Wget", file === "wget_data_server.csv" ? "ACIS via Fetch Wget (kept on the server)" : "ACIS - dropped file " + file];
   if (k === "fts") return ["FTS", "autocaller - dropped file " + file];
+  if (k === "fires") return ["FIRES", "FIRES database export - dropped file " + file];
   return ["CSV", "dropped file " + file];
 }
 function drawDetail() {
@@ -1020,7 +1048,7 @@ function drawReport() {
     }
     const wrap = ids => { const out = []; for (let i = 0; i < ids.length; i += 14) out.push("    " + ids.slice(i, i + 14).map(x => x.padEnd(6)).join("")); return out; };
     const lines = [];
-    for (const src of SOURCES.filter(x => x.key !== "fires")) {
+    for (const src of SOURCES) {
       const ids = [...(bySrc[src.key] || [])].sort();
       lines.push(`<span id="bysrc-${src.key}">` + span(ids.length ? "c-grn" : "c-mute", `${src.label.padEnd(20)} ${String(ids.length).padStart(3)} stations` +
         (files[src.key] ? `   from: ${[...files[src.key]].join(", ")}` : src.key === "ip" || src.key === "bgan" ? (ids.length ? "   from: GitHub workflow (logger IP)" : "") : "")) + "</span>");
@@ -1268,8 +1296,8 @@ async function processDropped() {
 
 /* ---------- shared "data seen" log for the timeline (avail_log.php -> avail_log.json, all computers) ---------- */
 const AV_PHP = "avail_log.php";
-const AV_CODE = { ip: "i", bgan: "b", wget: "w", fts: "f", campbell: "c" };
-const AV_NAMES = { i: "IP logger", b: "BGAN", w: "Wget (ACIS)", f: "FTS", c: "Campbell CSV" };
+const AV_CODE = { ip: "i", bgan: "b", wget: "w", fts: "f", campbell: "c", fires: "r" };
+const AV_NAMES = { i: "IP logger", b: "BGAN", w: "Wget (ACIS)", f: "FTS", c: "Campbell CSV", r: "FIRES export" };
 let avLog = {};            // { "YYYY-MM-DD": { STN: "24 letters" } }
 function avSeen(id, t) { const s = avLog[ymd(t)]?.[id.toUpperCase()]; const ch = s ? s[new Date(t).getUTCHours()] : "."; return ch && ch !== "." ? ch : null; }
 function avAny(id) { const u = id.toUpperCase(); return Object.values(avLog).some(d => d[u]); }
@@ -1557,11 +1585,12 @@ const SOURCES = [
   { key: "wget",     label: "Wget",              tip: "ACIS hourly FIRES data - Fetch Wget (kept on the server) or wget_data_<date>_<time>_<length>.csv from the .bat, dropped on this page" },
   { key: "fts",      label: "FTS",               tip: "fts*.csv from the autocaller, dropped on this page" },
   { key: "campbell", label: "Campbell (other)",  tip: "other Campbell Sci CSV files dropped on this page" },
-  { key: "fires",    label: "FIRES",             tip: "FIRES export dropped in the missing-stations box (counts for the whole day)" },
+  { key: "fires",    label: "FIRES",             tip: "FIRES database export (station_id, weather_date ...) dropped on this page, or dropped in the missing-stations box (counts for the whole day)" },
 ];
 function srcKind(r) {
   if (r.grp === "github") return bganSet().has(r.stn.toUpperCase()) ? "bgan" : "ip";
   const name = (r.grp || "").replace(/^drop:/, "").toLowerCase();
+  if (firesFiles.has(name)) return "fires";
   if (name.startsWith("wget_data")) return "wget";
   if (name.startsWith("fts")) return "fts";
   return "campbell";
