@@ -938,7 +938,16 @@ function drawDetail() {
     ([...cnt].map(([k, n]) => `${esc(k)} <b>${n} h</b>`).join(" &nbsp;|&nbsp; ") || '<span class="c-red">no data loaded for this station</span>') + `</div>`;
   const hdr = ["Time", "Source", "F T", "G RH", "H Dir", "I Spd", "J Gust", "K Precip", "L maxT", "M minT", "N maxRH", "O minRH"];
   let html = "<tr>" + hdr.map((h, i) => `<th class="${i ? "" : "l"}">${h}</th>`).join("") + "</tr>";
-  for (let i = R.nH - 1; i >= 0; i--) {
+  // start at this station's first hour with data (an old dropped file can make the page range go back weeks)
+  const keys = [...m.keys()];
+  let first = keys.length ? Math.min(...keys) : Math.max(0, R.nH - 48);
+  if (selH != null && selH >= 0 && selH < first) first = selH;          // the clicked hour is always in the table
+  if (first > 0) {
+    const old = R.srcStats.filter(x => isFinite(x.first) && x.first < R.tMin + first * H).sort((a, b) => a.first - b.first)[0];
+    $("detailTitle").innerHTML += `<div style="font-size:12px;font-weight:400;color:var(--mute)">Shown from ${keys.length ? "this station's first hour with data" : "the last 48 hours"} (${fmtT(R.tMin + first * H)})` +
+      (old ? ` - the loaded data starts earlier (${fmtT(old.first)}) because of ${esc(old.name)}` : "") + `</div>`;
+  }
+  for (let i = R.nH - 1; i >= first; i--) {
     const r = m.get(i), t = R.tMin + i * H;
     const [sl, sLong] = rowSource(r), seen = !r && typeof avSeen === "function" ? avSeen(selStn, t) : null;
     html += `<tr class="${i === selH ? "sel" : ""} ${r && r.isNew ? "newrow" : ""}" id="dr${i}"><td class="l">${fmtT(t)}</td>` +
