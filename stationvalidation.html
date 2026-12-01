@@ -101,6 +101,9 @@
   details.rep pre { margin: 6px 0 0; font: 12px/1.5 ui-monospace, Consolas, monospace; white-space: pre; overflow-x: auto; max-height: 340px; }
   .c-red { color: var(--no); } .c-amb { color: var(--amber); } .c-mag { color: #b0279a; } .c-grn { color: var(--ok); } .c-mute { color: var(--mute); }
   #drop { border: 2px dashed #9aa3b2; border-radius: 10px; padding: 22px; text-align: center; background: #fafbfc; cursor: pointer; transition: .15s; }
+  #drop.busy { border-color: #f59e0b; background: #fffbeb; }
+  #drop.done { border-color: var(--ok); }
+  .wgetprog.ok #dropTxt { color: var(--ok); } .wgetprog.fail #dropTxt { color: var(--no); }
   #drop.over { border-color: var(--ok); background: #eefaf2; }
   #drop b { font-size: 15px; }
   .filebar { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; margin-top: 8px; font-size: 12px; color: var(--mute); }
@@ -195,6 +198,9 @@
         </div>
         <div class="filebar">
           <div id="dropInfo">No files dropped.</div>
+        </div>
+        <div class="wgetprog hidden" id="dropProg"><progress id="dropBar" max="100" value="0"></progress><span id="dropTxt"></span></div>
+        <div class="filebar" style="margin-top:4px">
           <button class="btn danger" id="dropClear" disabled>Clear dropped files</button>
         </div>
       </div>
@@ -1293,15 +1299,39 @@ $("dropFile").addEventListener("change", e => addFiles(e.target.files));
 ["dragenter", "dragover"].forEach(ev => dropEl.addEventListener(ev, e => { e.preventDefault(); dropEl.classList.add("over"); }));
 ["dragleave", "drop"].forEach(ev => dropEl.addEventListener(ev, e => { e.preventDefault(); dropEl.classList.remove("over"); }));
 dropEl.addEventListener("drop", e => addFiles(e.dataTransfer.files));
+// progress bar + text under the drop box
+function dropProg(pct, html, cls) {
+  const b = $("dropProg"); b.classList.remove("hidden", "ok", "fail"); if (cls) b.classList.add(cls);
+  $("dropBar").value = pct; $("dropTxt").innerHTML = html;
+  dropEl.classList.toggle("busy", !cls); dropEl.classList.toggle("done", cls === "ok");
+}
+const nextPaint = () => new Promise(r => setTimeout(r, 30));     // let the browser show the progress before heavy work
+const kb = n => n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB";
 async function addFiles(files) {
-  for (const f of files) {
-    const text = await f.text();
-    const i = dropped.findIndex(o => o.name === f.name);
-    if (i >= 0) dropped[i] = { name: f.name, text }; else dropped.push({ name: f.name, text });
+  files = [...files];
+  if (!files.length) return;
+  const t0 = Date.now();
+  try {
+    for (let k = 0; k < files.length; k++) {
+      const f = files[k];
+      dropProg(k / files.length * 40, `Reading file ${k + 1} of ${files.length}: <b>${esc(f.name)}</b> (${kb(f.size || 0)}) ...`);
+      await nextPaint();
+      const text = await f.text();
+      const i = dropped.findIndex(o => o.name === f.name);
+      if (i >= 0) dropped[i] = { name: f.name, text }; else dropped.push({ name: f.name, text });
+    }
+    $("dropFile").value = "";
+    showDropInfo();
+    await processDropped(true);
+    const names = new Set(files.map(f => f.name)), mine = R ? R.srcStats.filter(x => names.has(x.name)) : [];
+    const rows = mine.reduce((a, x) => a + x.rows, 0), st = new Set(); mine.forEach(x => x.withData.forEach(y => st.add(y)));
+    const empty = mine.filter(x => !x.rows).map(x => x.name);
+    dropProg(100, `<b>Done</b> in ${((Date.now() - t0) / 1000).toFixed(1)} s - ${files.length} file(s) read: ${rows.toLocaleString()} rows, ${st.size} stations with data` +
+      (empty.length ? ` - <span class="c-red">no rows read from ${esc(empty.join(", "))} (format not recognised?)</span>` : "") +
+      ` - checked together with ${R && R.srcStats.some(x => x.kind === "github") ? "the GitHub logger data" : "no GitHub data"}${wgetSrv ? " and Wget" : ""}.`, empty.length ? "fail" : "ok");
+  } catch (e) {
+    dropProg(100, `<b>Failed:</b> ${esc(e.message)}`, "fail");
   }
-  $("dropFile").value = "";
-  showDropInfo();
-  if (dropped.length) processDropped();
 }
 function showDropInfo() {
   $("dropClear").disabled = !dropped.length;
@@ -1319,24 +1349,27 @@ $("clearAllBtn").addEventListener("click", () => {
   showFailed();
 });
 $("dropClear").addEventListener("click", () => {
-  dropped = []; showDropInfo();
+  dropped = []; showDropInfo(); $("dropProg").classList.add("hidden"); dropEl.classList.remove("busy", "done");
   if (lastSource !== "github") { R = null; $("out").classList.add("hidden"); $("exportBtn").disabled = $("exportTodayBtn").disabled = $("exportRawBtn").disabled = true; }
   lastSource = "github";
 });
-async function processDropped() {
+async function processDropped(withProgress) {
   const ex = new Set($("exclude").value.split(/[\s,;]+/).map(s => s.trim().toUpperCase()).filter(Boolean));
   let texts = wgetTexts().concat(dropped.map(f => ({ name: f.name, text: f.text, kind: "dropped" }))), status = { stations: {} };
   {                                     // dropped files are always checked together with the saved GitHub (IP logger) data
     try {
+      if (withProgress) { dropProg(45, "Loading the saved GitHub logger data to check together ..."); await nextPaint(); }
       const g = await loadGitHub();
       // dropped files first, GitHub last: where both have the same station + hour, the logger (GitHub) value is kept
       texts = texts.concat(g.texts); status = g.status || status;
       lastSource = "both";
     } catch (e) { lastSource = "drop"; $("dropInfo").innerHTML += ` <span class="c-red">(GitHub data could not be loaded: ${esc(e.message)})</span>`; }
   }
+  if (withProgress) { dropProg(70, `Checking ${texts.length} file(s) (dropped + GitHub days + Wget) with all the rules ...`); await nextPaint(); }
   R = process(texts, status, ex);
   $("out").classList.remove("hidden");
   $("exportBtn").disabled = $("exportTodayBtn").disabled = $("exportRawBtn").disabled = R.rows.length === 0;
+  if (withProgress) { dropProg(90, "Drawing the timeline and report ..."); await nextPaint(); }
   drawCards(); drawTimeline(); drawReport();
   if (selStn && grid && grid.list.includes(selStn)) drawDetail(); else $("detailPanel").classList.add("hidden");
   showFailed();
