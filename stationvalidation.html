@@ -135,6 +135,11 @@
   .toprow { display: flex; gap: 16px; align-items: stretch; flex-wrap: wrap; }
   .toprow .clock { align-self: flex-start; font-size: 26px; padding: 10px 16px; min-width: 170px; }
   .groups { flex: 1; display: flex; flex-direction: column; gap: 10px; min-width: 320px; }
+  .fetchrow { display: flex; gap: 10px; flex-wrap: wrap; align-items: stretch; }
+  .fetchrow .grp-fetch { flex: 3 1 520px; }
+  .fetchrow .grp-drop { flex: 2 1 300px; display: flex; flex-direction: column; }
+  .grp-drop #drop { flex: 1; padding: 14px; display: flex; flex-direction: column; justify-content: center; }
+  .grp-drop .filebar { margin-top: 8px; }
   .grp { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; background: #fbfcfd; }
   .grp .gl { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--mute); margin-bottom: 6px; }
   details.bganset { margin-top: 10px; font-size: 13px; }
@@ -153,7 +158,8 @@
   <div class="toprow">
     <div id="clock" class="clock" title="GMT-6 (fire weather DST) - the timeline, the hour labels and all times on this page use this clock"></div>
     <div class="groups">
-      <div class="grp">
+      <div class="fetchrow">
+      <div class="grp grp-fetch">
         <div class="gl">1. Fetch from the stations</div>
         <div class="controls" style="margin-bottom:8px">
           <button class="btn fetchall" id="fetchAllBtn" title="One click: GO (IP loggers through the GitHub workflow) and Fetch Wget (ACIS) at the same time, then one check of everything. Uses the two Number of days boxes below. BGAN is skipped (turned off).">FETCH ALL: stations + Wget</button>
@@ -174,6 +180,20 @@
           <button class="btn wgetbtn" id="wgetBtn" title="Download the ACIS hourly FIRES files (same as the .bat) through acis_fetch.php on orangecore.net. The files are kept on the server: finished days are never downloaded again, today is downloaded again after 5 minutes. Opening the page loads the kept files without calling ACIS">Fetch Wget</button>
         </div>
         <div class="wgetprog hidden" id="wgetProg"><progress id="wgetBar" max="100" value="0"></progress><span id="wgetTxt"></span></div>
+      </div>
+      <div class="grp grp-drop">
+        <div class="gl">Or drop CSV files <span style="text-transform:none;font-weight:400;letter-spacing:0">- master.csv, Goesdata-*.csv, wget_data, fts or the daily files; same rules, no fetch</span></div>
+        <div id="drop">
+          <b>Drop CSV files here</b> or click to choose
+          <div class="hint" style="margin-top:4px">Files add up - drop more at any time. A file with the same name replaces the old one. Number of days is not applied to dropped files (only to the GitHub data if included); stations to remove is.</div>
+          <input type="file" id="dropFile" accept=".csv,.txt" multiple class="hidden">
+        </div>
+        <div class="filebar">
+          <div id="dropInfo">No files dropped.</div>
+          <label class="tg" title="Load the data saved on GitHub (for the Number of days) together with the dropped files"><input type="checkbox" id="combineGh"><span class="sw"></span>Include GitHub data</label>
+          <button class="btn danger" id="dropClear" disabled>Clear dropped files</button>
+        </div>
+      </div>
       </div>
       <div class="grp">
         <div class="gl">2. Load / check again (no fetch)</div>
@@ -215,19 +235,6 @@
   <div class="hint" id="howHint"></div>
 </section>
 
-<section class="panel">
-  <h2>Or drop CSV files <span class="count">master.csv, Goesdata-*.csv or the daily files - checked with the same rules, no fetch</span></h2>
-  <div id="drop">
-    <b>Drop CSV files here</b> or click to choose
-    <div class="hint" style="margin-top:4px">Files add up - drop more at any time. A file with the same name replaces the old one. Number of days is not applied to dropped files (only to the GitHub data if included); stations to remove is.</div>
-    <input type="file" id="dropFile" accept=".csv,.txt" multiple class="hidden">
-  </div>
-  <div class="filebar">
-    <div id="dropInfo">No files dropped.</div>
-    <label class="tg" title="Load the data saved on GitHub (for the Number of days) together with the dropped files"><input type="checkbox" id="combineGh"><span class="sw"></span>Include GitHub data</label>
-    <button class="btn danger" id="dropClear" disabled>Clear dropped files</button>
-  </div>
-</section>
 
 <section class="panel hidden" id="wfPanel">
   <h2>GitHub workflow <span class="count" id="wfStatus"></span> <a id="wfRunLink" href="#" target="_blank" rel="noopener" class="hidden" style="font-size:12px">open run on GitHub</a></h2>
