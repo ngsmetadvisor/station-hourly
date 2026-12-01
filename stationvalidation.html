@@ -511,6 +511,7 @@ function process(texts, status, excludeSet) {
       const c = ln.split(d).map(s => s.trim());
       if (c[0] === "Stn") continue;                          // header line
       if (parseRowTime(c) == null && c.length > 3 && !/^\d+$/.test((c[2] || "").trim())) continue;   // other header lines (e.g. Goesdata files)
+      c[0] = c[0].replace(/-C$/i, "");                      // "B4-C" -> "B4" (suffix used in some exports)
       const stn = c[0], up = stn.toUpperCase();
       if (excludeSet.has(up)) { exCount[up] = (exCount[up] || 0) + 1; continue; }
       while (c.length <= COL.RHMIN) c.push("");
@@ -533,6 +534,8 @@ function process(texts, status, excludeSet) {
   // unchanged copy (for "Export unchanged"): values exactly as received, before any correction - only duplicates and removed stations left out
   const raw = rows.map(r => ({ stn: r.stn, t: r.t, ok: r.ok, c: r.c.slice() }))
     .sort((a, b) => a.stn < b.stn ? -1 : a.stn > b.stn ? 1 : (a.ok ? a.t : 9e15) - (b.ok ? b.t : 9e15));
+  // processed data: time always written as HH:00 (e.g. "0:00" -> "00:00")
+  for (const r of rows) if (r.ok) r.c[COL.time] = pad2(new Date(r.t).getUTCHours()) + ":00";
 
   /* ---- zero records: T = 0, RH = 0 and wind speed = 0 together = broken station -> row removed ---- */
   const zeroList = [], zeroHours = new Set();
@@ -952,11 +955,19 @@ function drawCards() {
   const brokenStns = new Set(R.brokenEv.map(e => e.stn)).size;
   const D = dataCount();
   // each card jumps to its section of the report (or to the source table) when clicked
-  const card = (cls, n, l, jump) => `<div class="card ${cls} jump" data-jump="${esc(jump || "#srcPanel")}" title="Click to go to the details"><div class="n">${n}</div><div class="l">${l}</div></div>`;
+  const card = (cls, n, l, jump, tip) => `<div class="card ${cls} jump" data-jump="${esc(jump || "#srcPanel")}" title="${esc((tip ? tip + "\n\n" : "") + "Click to go to the details")}"><div class="n">${n}</div><div class="l">${l}</div></div>`;
+  const ipN = ipList ? [...ipList.keys()].filter(id => !R.excludeSet.has(id)).length : 0;
+  const tipLog = `${answered} of ${called.length} loggers answered in the last GitHub fetch (${R.status?.fetched_at ? new Date(Date.parse(R.status.fetched_at) - 6 * H).toISOString().slice(0, 16).replace("T", " ") : "-"} GMT-6).\n` +
+    `Loggers = the stations in stationIP.csv that GitHub calls by IP${R.status?.bgan === false || BGAN_DISABLED ? " (BGAN stations are not called)" : ""}. ` +
+    `A logger that did not answer keeps its data from earlier fetches - so "stations with data" can be higher than this number.`;
+  const tipData = D.listed ? `${D.withData.length} of the ${D.listed.length} stations in the ${D.ref} have at least one real (not interpolated) value in the data loaded now.\n` +
+    (D.ref === "stationIP.csv" ? `Only logger data is loaded, so the list is stationIP.csv (${ipN} loggers).` :
+      `Wget or dropped files are loaded, so the list is SfcMap stations.csv + stationIP.csv (all stations).`) +
+    `\n${D.missing.length} have no data` + (D.extra.length ? `; ${D.extra.length} stations with data are not in the list (${D.extra.slice(0, 12).join(", ")}${D.extra.length > 12 ? " ..." : ""})` : "") + "." : "";
   $("cards").innerHTML =
-    (called.length ? card(answered === called.length ? "ok" : "am", `${answered} / ${called.length}`, "loggers answered (last fetch)", "LOGGERS NOT ANSWERING")
+    (called.length ? card(answered === called.length ? "ok" : "am", `${answered} / ${called.length}`, "loggers answered (last fetch)", "LOGGERS NOT ANSWERING", tipLog)
                    : card("", lastSource !== "github" ? dropped.length : "-", lastSource !== "github" ? "files dropped" : "loggers answered", "#srcPanel")) +
-    (D.listed ? card(D.withData.length === D.listed.length ? "ok" : "am", `${D.withData.length} / ${D.listed.length}`, `stations with data (of ${D.ref})`, "STATIONS WITH DATA")
+    (D.listed ? card(D.withData.length === D.listed.length ? "ok" : "am", `${D.withData.length} / ${D.listed.length}`, `stations with data (of ${D.ref})`, "STATIONS WITH DATA", tipData)
               : card("ok", D.has.size, "stations with data", "#srcPanel")) +
     (D.extra.length ? card("am", D.extra.length, `with data but not in ${D.ref}`, "WITH DATA BUT NOT IN") : "") +
     card("in", R.interpCells, `cells interpolated (${R.added} hours added)`, "MISSING HOURS INTERPOLATED") +
