@@ -264,11 +264,18 @@
       </div>
       <div class="grp">
         <div class="gl">3. Export</div>
+        <div class="tlctl" style="margin:0 0 8px" title="Same setting as the timeline's Show - moving one moves the other. Export processed data writes only these days.">
+          Export days <input type="range" id="exDays" min="1" max="1" value="1"> <b id="exDaysLbl"></b>
+          <button class="btn" data-v="0" style="padding:2px 10px;font-size:12px">All</button>
+          <button class="btn" data-v="1" style="padding:2px 10px;font-size:12px">Last 1 day</button>
+          <button class="btn" data-v="3" style="padding:2px 10px;font-size:12px">Last 3 days</button>
+          <button class="btn" data-v="7" style="padding:2px 10px;font-size:12px">Last 7 days</button>
+        </div>
         <div class="controls">
           <label class="f">Stations to remove (e.g. AKA, C8, BHA)
             <input type="text" id="exclude" placeholder="Enter = keep all">
           </label>
-          <button class="btn export" id="exportBtn" disabled title="All rules applied (see Correction rules). master.csv columns A-O, no header. File: master_processed_<date>_<time>.csv">Export processed data</button>
+          <button class="btn export" id="exportBtn" disabled title="All rules applied (see Correction rules), only the days set in Export days above (same as the timeline). master.csv columns A-O, no header. File: master_processed_<date>_<time>.csv">Export processed data</button>
           <button class="btn export" id="exportTodayBtn" disabled title="Processed data, only today's rows from 06:00 GMT-6 onward. File: master_processed_<date>_from06.csv">Export processed, today from 06:00</button>
           <button class="btn" id="exportRawBtn" disabled title="Original data: exactly as received - no corrections at all (no zero-record removal, interpolation, calm wind, rounding fix, wind direction fill or 06:00 max/min). Only duplicate station-hours and the Stations to remove are left out. Same master.csv columns, sorted by station and time. File: master_original_<date>_<time>.csv">Export original data</button>
         </div>
@@ -879,6 +886,9 @@ function drawTimeline() {
   if (showD <= 0 || showD > totDays) showD = totDays;
   sl.value = showD;
   $("tlDaysLbl").textContent = showD >= totDays ? `all ${totDays} day${totDays > 1 ? "s" : ""}` : `last ${showD} day${showD > 1 ? "s" : ""} (of ${totDays})`;
+  // mirror in the export box
+  $("exDays").max = totDays; $("exDays").value = showD;
+  $("exDaysLbl").textContent = $("tlDaysLbl").textContent + (showD >= totDays ? "" : ` - from ${fmtT(R.tMin + Math.max(0, nT - showD * 24) * H)}`);
   const c0 = Math.max(0, nT - showD * 24), nV = nT - c0;
   viewC0 = c0;
   const W = Math.max(480, box.clientWidth - 4), cw = (W - mL - mR) / nV, Ht = nS * RHt;
@@ -1321,7 +1331,16 @@ function download(rows, name) {
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 function stampName(kind) { const n = new Date(loggerNow()); return `master_${kind}_${n.toISOString().slice(0, 10)}_${pad2(n.getUTCHours())}${pad2(n.getUTCMinutes())}.csv`; }
-$("exportBtn").addEventListener("click", () => { if (R) download(R.rows, stampName("processed")); });
+// processed export follows the timeline / export-days window
+$("exportBtn").addEventListener("click", () => {
+  if (!R) return;
+  const t0 = R.tMin + viewC0 * H;
+  const rows = viewC0 > 0 ? R.rows.filter(r => r.ok && r.t >= t0) : R.rows;
+  const nd = parseInt(store.get("stationHourlyTlDays", "0"), 10) || 0;
+  download(rows, stampName(viewC0 > 0 ? `processed_last${nd}d` : "processed"));      // e.g. master_processed_last3d_2026-12-02_1421.csv
+});
+$("exDays").addEventListener("change", () => { const v = +$("exDays").value; setView(v >= +$("exDays").max ? 0 : v); });
+document.querySelectorAll("#exDays ~ button[data-v]").forEach(b => b.addEventListener("click", () => setView(+b.getAttribute("data-v"))));
 $("exportRawBtn").addEventListener("click", () => {
   if (!R || !R.raw) return;
   if (!R.raw.length) { alert("No data loaded - press a Fetch button or Load saved data first."); return; }
