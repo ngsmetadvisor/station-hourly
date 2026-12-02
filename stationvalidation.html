@@ -553,6 +553,10 @@ function firesToMaster(text) {
   return out.join("\n");
 }
 
+// station IDs: cut everything from the first "-" (agency / network suffix: -C, -G, -HI, -BL, -A, -ER ...)
+// no real station ID contains "-" (checked against SfcMap stations.csv and stationIP.csv)
+function cleanId(id) { return String(id).trim().replace(/-.*$/, ""); }
+
 function process(texts, status, excludeSet) {
   const rows = [], exCount = {}, srcStats = [];
   let bad = 0;
@@ -567,7 +571,7 @@ function process(texts, status, excludeSet) {
       const c = ln.split(d).map(s => s.trim());
       if (c[0] === "Stn") continue;                          // header line
       if (parseRowTime(c) == null && c.length > 3 && !/^\d+$/.test((c[2] || "").trim())) continue;   // other header lines (e.g. Goesdata files)
-      c[0] = c[0].replace(/-C$/i, "");                      // "B4-C" -> "B4" (suffix used in some exports)
+      c[0] = cleanId(c[0]);                                  // "B4-C" -> "B4", "B1-HI" -> "B1", "L2A-A" -> "L2A"
       const stn = c[0], up = stn.toUpperCase();
       if (excludeSet.has(up)) { exCount[up] = (exCount[up] || 0) + 1; continue; }
       while (c.length <= COL.RHMIN) c.push("");
@@ -1797,7 +1801,7 @@ function msParseFires(text) {
   if (iS < 0 || iD < 0) return null;
   const byDate = new Map();
   for (const ln of lines.slice(1)) {
-    const c = ln.split(d), id = (c[iS] || "").trim().toUpperCase(), wd = (c[iD] || "").trim();
+    const c = ln.split(d), id = cleanId(c[iS] || "").toUpperCase(), wd = (c[iD] || "").trim();
     const m = /^(\d{4}-\d{2}-\d{2})/.exec(wd);
     if (!id || !m) continue;
     if (!byDate.has(m[1])) byDate.set(m[1], new Set());
