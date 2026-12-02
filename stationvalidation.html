@@ -273,6 +273,8 @@
       Show <input type="range" id="tlDays" min="1" max="1" value="1"> <b id="tlDaysLbl"></b>
       <button class="btn" id="tlAll" style="padding:2px 10px;font-size:12px">All</button>
       <button class="btn" id="tlToday" style="padding:2px 10px;font-size:12px">Last 1 day</button>
+      <button class="btn" id="tl3" style="padding:2px 10px;font-size:12px">Last 3 days</button>
+      <button class="btn" id="tl7" style="padding:2px 10px;font-size:12px">Last 7 days</button>
     </div>
     <div class="availbox" id="availBox"></div>
     <div class="legend">
@@ -827,6 +829,7 @@ function drawTimeline() {
   sl.value = showD;
   $("tlDaysLbl").textContent = showD >= totDays ? `all ${totDays} day${totDays > 1 ? "s" : ""}` : `last ${showD} day${showD > 1 ? "s" : ""} (of ${totDays})`;
   const c0 = Math.max(0, nT - showD * 24), nV = nT - c0;
+  viewC0 = c0;
   const W = Math.max(480, box.clientWidth - 4), cw = (W - mL - mR) / nV, Ht = nS * RHt;
   const X = i => mL + (i - c0) * cw;
   const counts = new Array(nT).fill(0), seenCnt = new Array(nT).fill(0);
@@ -931,9 +934,13 @@ function drawTimeline() {
 }
 // typing stations to remove: check the data again so the timeline, report and counts match (Enter or leaving the box)
 $("exclude").addEventListener("change", () => { if (R && !busy) go(false); });
+function setView(v) { store.set("stationHourlyTlDays", String(v)); if (R) { drawTimeline(); drawCards(); drawReport(); } }
+$("tlDays").addEventListener("change", () => { const v = +$("tlDays").value; setView(v >= +$("tlDays").max ? 0 : v); });
 $("tlDays").addEventListener("input", () => { const v = +$("tlDays").value; store.set("stationHourlyTlDays", v >= +$("tlDays").max ? "0" : String(v)); if (R) drawTimeline(); });
-$("tlAll").addEventListener("click", () => { store.set("stationHourlyTlDays", "0"); if (R) drawTimeline(); });
-$("tlToday").addEventListener("click", () => { store.set("stationHourlyTlDays", "1"); if (R) drawTimeline(); });
+$("tlAll").addEventListener("click", () => setView(0));
+$("tlToday").addEventListener("click", () => setView(1));
+$("tl3").addEventListener("click", () => setView(3));
+$("tl7").addEventListener("click", () => setView(7));
 function updateSel() {
   if (!grid) return;
   const r = $("avSelRow"), c = $("avSelCol"), row = grid.list.indexOf(selStn);
@@ -1035,7 +1042,7 @@ function drawCards() {
   const S = R.status?.stations || {};
   const called = Object.keys(S).filter(id => !R.excludeSet.has(id.toUpperCase()) && !S[id].skipped);
   const answered = called.filter(id => S[id].ok).length;
-  const brokenStns = new Set(R.brokenEv.map(e => e.stn)).size;
+  const brokenStns = new Set(brokenInView().map(e => e.stn)).size;
   const D = dataCount();
   // each card jumps to its section of the report (or to the source table) when clicked
   const card = (cls, n, l, jump, tip) => `<div class="card ${cls} jump" data-jump="${esc(jump || "#srcPanel")}" title="${esc((tip ? tip + "\n\n" : "") + "Click to go to the details")}"><div class="n">${n}</div><div class="l">${l}</div></div>`;
@@ -1061,6 +1068,18 @@ function drawCards() {
     card("", R.rows.length.toLocaleString(), "rows in master.csv", "#srcPanel");
 }
 
+// timeline window ("Show last N days"): the broken-station list and card follow it
+let viewC0 = 0;                      // first column shown on the timeline (set by drawTimeline)
+function brokenInView() {
+  const out = [];
+  for (const e of R.brokenEv) {
+    if (e.e < viewC0) continue;                           // gap ended before the window
+    const s0 = Math.max(e.s, viewC0), len = e.e - s0 + 1;
+    if (len > MAX_GAP) out.push({ ...e, s: s0, len });   // still more than 3 h inside the window
+  }
+  return out;
+}
+function viewLabel() { return viewC0 > 0 ? `in the timeline window (from ${fmtT(R.tMin + viewC0 * H)})` : "in all loaded data"; }
 function groupGaps(evs) {
   const g = new Map();
   for (const e of evs) { const k = `${e.stn}|${String(e.s).padStart(6, "0")}|${e.e}`; if (!g.has(k)) g.set(k, { ...e, cols: [] }); g.get(k).cols.push(COL_NAME[e.col]); }
@@ -1080,7 +1099,7 @@ function drawReport() {
   const skippedB = Object.values(S).filter(s => s.skipped && !R.excludeSet.has(s.id.toUpperCase())).map(s => s.id).sort();
   const listedB = [...bganSet()].filter(id => !Object.keys(S).some(k => k.toUpperCase() === id)).sort();
   const partialF = Object.values(S).filter(s => s.ok && s.missingFields && s.missingFields.length);
-  const ig = groupGaps(R.interpEv), eg = groupGaps(R.edgeEv), bg = groupGaps(R.brokenEv);
+  const ig = groupGaps(R.interpEv), eg = groupGaps(R.edgeEv), bg = groupGaps(brokenInView());
   const bStns = [...new Set(bg.map(x => x.stn))];
   let h = "";
   h += `<div class="c-mute" style="font-size:12px">${lastSource === "drop" ? "Source: dropped files" : "Last fetch: " + esc(R.status?.fetched_at || "-") + " (UTC)" + (lastSource === "both" ? " + dropped files" : "")} &nbsp;|&nbsp; data checked ${fmtT(R.tMin)} -> ${fmtT(R.tMax)}</div>`;
@@ -1170,7 +1189,8 @@ function drawReport() {
   h += sec(`EMPTY RECORDS REMOVED (no T, RH or wind speed): ${R.emptyList.length} rows, ${eStns.length} station(s)`,
     R.emptyList.length ? "c-red" : "", R.emptyList.slice().sort(byK).map(x => span("c-red", x.msg)), false,
     "Rows with no temperature, RH and wind speed (often the latest hour, not reported yet) are taken out of master.csv.");
-  h += sec(`SUSPECTED BROKEN STATIONS (more than ${MAX_GAP} h missing): ${bStns.length} station(s)`, bStns.length ? "c-red" : "", bg.map(x => span("c-red", gapLine(x))), bStns.length > 0);
+  h += sec(`SUSPECTED BROKEN STATIONS (more than ${MAX_GAP} h missing, ${viewLabel()}): ${bStns.length} station(s)`, bStns.length ? "c-red" : "", bg.map(x => span("c-red", gapLine(x))), bStns.length > 0,
+    viewC0 > 0 ? "Follows the timeline's Show setting - only gaps of more than " + MAX_GAP + " h inside the shown days are listed. Press All on the timeline to see every gap." : "");
   h += sec(`HEAVY PRECIP (K): ${R.pcpList.length} rows (amber >= ${PCP_AMBER} mm, red >= ${PCP_RED} mm)`, R.pcpList.length ? "c-amb" : "", R.pcpList.sort(byK).map(x => span(x.red ? "c-red" : "c-amb", x.msg + (x.red ? "   RED" : "   AMBER"))), R.pcpList.length > 0);
   h += sec(`EXTREME VALUES: ${R.extList.length} rows`, R.extList.length ? "c-red" : "", R.extList.sort(byK).map(x => span(x.red ? "c-red" : "c-amb", x.msg + (x.red ? "   RED" : "   AMBER"))), R.extList.length > 0,
     `T < ${T_LOW} or > ${T_HIGH}, RH < ${RH_LOW} or > ${RH_HIGH}: red; wind speed > ${WS_AMBER}: amber, > ${WS_RED}: red.`);
@@ -1374,7 +1394,7 @@ async function processDropped(withProgress) {
   $("out").classList.remove("hidden");
   $("exportBtn").disabled = $("exportTodayBtn").disabled = $("exportRawBtn").disabled = R.rows.length === 0;
   if (withProgress) { dropProg(90, "Drawing the timeline and report ..."); await nextPaint(); }
-  drawCards(); drawTimeline(); drawReport();
+  drawTimeline(); drawCards(); drawReport();
   if (selStn && grid && grid.list.includes(selStn)) drawDetail(); else $("detailPanel").classList.add("hidden");
   showFailed();
   msAutoCheck(); avSync();
@@ -1438,7 +1458,7 @@ async function loadAndProcess() {
   R = process(texts, status, ex);
   $("out").classList.remove("hidden");
   $("exportBtn").disabled = $("exportTodayBtn").disabled = $("exportRawBtn").disabled = R.rows.length === 0;
-  drawCards(); drawTimeline(); drawReport();
+  drawTimeline(); drawCards(); drawReport();
   if (selStn) drawDetail();
   wfSayMaybe(`Loaded ${texts.length} day file(s), ${R.rows.length.toLocaleString()} rows.`);
   msAutoCheck(); avSync();
