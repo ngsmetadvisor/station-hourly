@@ -2045,15 +2045,29 @@ const STATION_MAP_HTML = `<!DOCTYPE html><html><head><meta charset="utf-8"><titl
  #list div{cursor:pointer;padding:1px 2px} #list div:hover{background:#eef}
  .pop b{font-size:14px} .pop table{border-collapse:collapse;margin-top:4px} .pop td{padding:1px 6px 1px 0;vertical-align:top} .ok{color:#1f9d55;font-weight:700} .no{color:#d33a2f;font-weight:700}
  button.r{margin-top:8px;padding:4px 10px;border:1px solid #ccd;background:#fff;border-radius:6px;cursor:pointer}
+ .sa{float:right;text-transform:none;letter-spacing:0} .sa button{border:1px solid #ccd;background:#fff;padding:1px 8px;font-size:11px;cursor:pointer;margin-left:3px;border-radius:4px}
+ .sa button:hover{background:#eef}
+ .tg{display:flex;align-items:center;gap:8px;margin:4px 0;cursor:pointer} .tg input{display:none}
+ .tg .t{width:34px;height:18px;background:#c9ced6;border-radius:9px;position:relative;transition:.2s;flex:none}
+ .tg .t::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;background:#fff;border-radius:50%;transition:.2s;box-shadow:0 1px 2px rgba(0,0,0,.3)}
+ .tg input:checked+.t{background:#1f9d55} .tg input:checked+.t::after{left:18px}
+ .leaflet-tooltip.lbl{background:rgba(255,255,255,.85);border:0;box-shadow:none;padding:0 3px;font:11px/1.15 system-ui,sans-serif;color:#1d2330;text-align:center;white-space:nowrap}
+ .leaflet-tooltip.lbl::before{display:none} body.far .leaflet-tooltip.lbl{display:none} .lbl .i{font-weight:700} .lbl .s{color:#555} .lbl .x{color:#777;font-size:10px}
 </style></head><body><div id="wrap"><div id="side">
  <h3>Station map</h3><div id="stamp" style="color:#666;font-size:12px"></div>
  <div class="grp">Check hour</div><div class="seg" id="hseg"><button data-h="06">06:00</button><button data-h="12">12:00</button></div>
- <div class="grp">Status</div>
+ <div class="grp">Status <span class="sa"><button data-sel="fst" data-v="1">All</button><button data-sel="fst" data-v="0">None</button></span></div>
  <label><input type="checkbox" class="fst" value="ok" checked><span class="sw" style="background:#1f9d55"></span>Has data<span class="cnt" id="c_ok"></span></label>
  <label><input type="checkbox" class="fst" value="miss" checked><span class="sw" style="background:#d33a2f"></span>Missing<span class="cnt" id="c_miss"></span></label>
  <label><input type="checkbox" class="fst" value="nolist" checked><span class="sw" style="background:#9ca3af"></span>No source expected<span class="cnt" id="c_nolist"></span></label>
  <div style="color:#666;font-size:11px;margin-top:2px">Dot fill = status at the check hour, ring = station source</div>
- <div class="grp">Source (station kind)</div><div id="srcf"></div>
+ <div class="grp">Source (station kind) <span class="sa"><button data-sel="fsrc" data-v="1">All</button><button data-sel="fsrc" data-v="0">None</button></span></div><div id="srcf"></div>
+ <div class="grp">Labels under the dot</div>
+ <label class="tg"><input type="checkbox" class="flbl" value="id"><span class="t"></span>Station ID</label>
+ <label class="tg"><input type="checkbox" class="flbl" value="src"><span class="t"></span>Source (under the ID)</label>
+ <label class="tg"><input type="checkbox" class="flbl" value="tel"><span class="t"></span>Telemetry</label>
+ <label class="tg"><input type="checkbox" class="flbl" value="type"><span class="t"></span>Type</label>
+ <div style="color:#666;font-size:11px">Labels show when zoomed in (zoom 7+), so the province view stays readable</div>
  <div class="grp">Search</div><input type="text" id="q" placeholder="ID or name">
  <button class="r" id="refresh">Refresh from the page</button>
  <div class="grp">Stations shown <span id="nshow"></span></div><div id="list"></div>
@@ -2093,7 +2107,10 @@ function draw() {
     const col = k === "ok" ? "#1f9d55" : k === "miss" ? "#d33a2f" : "#9ca3af";
     const srcCol = (D.sources.find(x => x.key === s.src) || {}).color || "#fff";
     const m = L.circleMarker([s.lat, s.lon], { radius: 7, color: srcCol, weight: 3, fillColor: col, fillOpacity: .9 }).addTo(layer);
-    m.bindTooltip(s.id, { direction: "top" }); m.bindPopup(pop(s)); marks[s.id] = m;
+    const lb = label(s);
+    if (lb) m.bindTooltip(lb, { permanent: true, direction: "bottom", offset: [0, 6], className: "lbl" });
+    else m.bindTooltip(s.id, { direction: "top" });
+    m.bindPopup(pop(s)); marks[s.id] = m;
   }
   for (const k in cnt) document.getElementById("c_" + k).textContent = cnt[k];
   for (const s of D.sources.concat([{ key: "" }])) { const e = document.getElementById("cs_" + s.key); if (e) e.textContent = cs[s.key] || 0; }
@@ -2102,6 +2119,20 @@ function draw() {
   document.getElementById("nopos").textContent = nopos.length ? "No coordinates (not in SfcMap stations.csv): " + nopos.join(", ") : "";
   if (!window.__fitted && Object.keys(marks).length) { map.fitBounds(L.featureGroup(Object.values(marks)).getBounds().pad(0.05)); window.__fitted = true; }
 }
+// labels under the dot, from the toggles (saved in this browser)
+function lblOn(k) { const e = document.querySelector('.flbl[value="' + k + '"]'); return e && e.checked; }
+function label(s) {
+  const L = [];
+  if (lblOn("id")) L.push('<span class="i">' + esc(s.id) + "</span>");
+  if (lblOn("src")) L.push('<span class="s">' + esc(({ "IP (Campbell Sci)": "IP", "Campbell (other)": "Campbell" })[s.srcLabel] || s.srcLabel) + "</span>");
+  if (lblOn("tel") && (s.telemetry || s.excelType)) L.push('<span class="x">' + esc(s.telemetry || s.excelType) + "</span>");
+  if (lblOn("type") && (s.sfcType || s.excelType)) L.push('<span class="x">' + esc(s.sfcType || s.excelType) + "</span>");
+  return L.join("<br>");
+}
+document.querySelectorAll(".flbl").forEach(x => {
+  try { x.checked = localStorage.getItem("stmapLbl_" + x.value) === "1"; } catch (e) {}
+  x.onchange = () => { try { localStorage.setItem("stmapLbl_" + x.value, x.checked ? "1" : "0"); } catch (e) {} draw(); };
+});
 function pop(s) {
   const row = (k, v) => "<tr><td>" + k + "</td><td>" + v + "</td></tr>";
   const seen = v => v.length ? '<span class="ok">data</span> (' + esc(v.join(", ")) + ")" : '<span class="no">missing</span>';
@@ -2113,6 +2144,9 @@ function pop(s) {
     (s.sfcType ? row("Type", esc(s.sfcType)) : "") + (s.elev ? row("Elevation", esc(s.elev) + " m") : "") +
     (s.lat ? row("Lat / Lon", s.lat.toFixed(3) + ", " + s.lon.toFixed(3)) : "") + "</table></div>";
 }
+document.querySelectorAll(".sa button").forEach(b => b.onclick = () => { document.querySelectorAll("." + b.dataset.sel).forEach(x => x.checked = b.dataset.v === "1"); draw(); });
+const farCheck = () => document.body.classList.toggle("far", map.getZoom() < 7);
+map.on("zoomend", farCheck); farCheck();
 document.getElementById("hseg").onclick = e => { const b = e.target.closest("button"); if (b) { hour = b.dataset.h; draw(); } };
 document.getElementById("q").oninput = draw;
 document.getElementById("refresh").onclick = load;
