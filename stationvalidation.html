@@ -149,6 +149,13 @@
   .spill.part { background: #fef3c7; color: #92400e; border-color: #fcd34d; }
   .spill.part .dot { background: #f59e0b; box-shadow: 0 0 6px #f59e0b; }
   .spill small { font-weight: 400; opacity: .8; }
+  .reptools { float: right; display: inline-flex; gap: 6px; } .reptools .btn { padding: 3px 10px; font-size: 12px; font-weight: 600; }
+  .repsum { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin: 6px 0 12px; background: #fff; }
+  .repsum-t { font-weight: 700; font-size: 13px; margin-bottom: 8px; }
+  .smgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 6px; }
+  .sm { display: flex; justify-content: space-between; gap: 8px; padding: 6px 10px; border-radius: 8px; background: #f3f4f6; font-size: 13px; cursor: pointer; }
+  .sm b { white-space: nowrap; } .sm.ok b { color: var(--ok); } .sm.am { background: #fef3c7; } .sm.am b { color: #92400e; } .sm.no { background: #fee2e2; } .sm.no b { color: #b91c1c; }
+  .sm:hover { outline: 2px solid rgba(0,0,0,.08); }
   .totalbig { display: block !important; width: 100%; box-sizing: border-box; margin-top: 10px; padding: 12px 16px !important; border-radius: 12px !important;
               background: #fff !important; color: var(--ink) !important; border: 2px solid #14532d !important; cursor: pointer; }
   .totalbig .tnum { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
@@ -367,7 +374,8 @@
   </section>
 
   <section class="panel">
-    <h2>Report</h2>
+    <h2>Report
+      <span class="reptools"><button class="btn" id="repCollapse">Collapse all</button><button class="btn" id="repExpand" title="Open every section that has entries">Expand sections with data</button></span></h2>
     <div id="report"></div>
   </section>
 </div>
@@ -377,6 +385,10 @@
   <div class="hint" style="margin:0 0 8px">A station counts as <b>seen</b> on a day if it has data at <b>06:00 or 12:00 GMT-6</b> in anything loaded on this page
     (GitHub logger data or dropped CSVs - checked automatically) or is in a <b>FIRES export</b> dropped below - from any computer. Seen stations are never missing or broken for that day.
     A station not seen for more than <span id="msBrokenDays"></span> checked days in a row is <b>BROKEN</b>. The station list and the log are kept on the server (<code>missing_log.php</code>), shared by all computers.</div>
+  <div class="controls" style="margin:0 0 8px;gap:18px">
+    <label class="tg" title="Count stations seen at 06:00 / 12:00 GMT-6 in the data loaded on this page (logger, Wget, FTS, dropped CSVs) - from any computer"><input type="checkbox" id="msUseAuto" checked><span class="sw"></span>Auto check (06 / 12 from loaded data)</label>
+    <label class="tg" title="Count stations in the FIRES export dropped below"><input type="checkbox" id="msUseManual" checked><span class="sw"></span>Manual check (FIRES export)</label>
+  </div>
   <div id="msDrop" class="msdrop">
     <b>Manual check: drop the FIRES export (.txt)</b> - and the <b>Daily_Missing_Stations .xlsx</b> to update the station list - or click to choose
     <input type="file" id="msFile" accept=".txt,.csv,.tsv,.xlsx,.xls" multiple class="hidden">
@@ -1277,7 +1289,27 @@ function drawReport() {
   h += sec(`EXTREME VALUES: ${R.extList.length} rows`, R.extList.length ? "c-red" : "", R.extList.sort(byK).map(x => span(x.red ? "c-red" : "c-amb", x.msg + (x.red ? "   RED" : "   AMBER"))), R.extList.length > 0,
     `T < ${T_LOW} or > ${T_HIGH}, RH < ${RH_LOW} or > ${RH_HIGH}: red; wind speed > ${WS_AMBER}: amber, > ${WS_RED}: red.`);
   h += sec(`EMPTY WIND DIRECTION (H) WITH VALID WIND SPEED (I): ${R.hList.length} rows`, R.hList.length ? "c-amb" : "", R.hList.sort(byK).map(x => span("c-amb", x.msg)), R.hList.length > 0);
-  $("report").innerHTML = h;
+  // ---- summary at the top ----
+  const nInt = R.interpCells, z = R.zeroList.length, eR = R.emptyList.length;
+  const dFill = R.dirList.length - R.dirList.filter(x => x.noPrev).length;
+  const S2 = R.status?.stations || {}, called2 = Object.values(S2).filter(x => !x.skipped && !R.excludeSet.has(String(x.id).toUpperCase())), ans2 = called2.filter(x => x.ok).length;
+  const sm = (cls, k, v, jump) => `<div class="sm ${cls}" ${jump ? `data-jump="${esc(jump)}"` : ""}><span>${k}</span><b>${v}</b></div>`;
+  const summary = `<div class="repsum"><div class="repsum-t">Summary - data ${fmtT(R.tMin)} -> ${fmtT(R.tMax)}</div><div class="smgrid">` +
+    (D.listed ? sm(D.missing.length ? "am" : "ok", "Stations with data", `${D.withData.length} / ${D.listed.length}`, "STATIONS WITH DATA") : "") +
+    (called2.length ? sm(ans2 === called2.length ? "ok" : "am", "Loggers answered (last fetch)", `${ans2} / ${called2.length}`, "LOGGERS NOT ANSWERING") : "") +
+    sm(bStns.length ? "no" : "ok", `Suspected broken (${viewC0 > 0 ? "shown days" : "all data"})`, bStns.length, "SUSPECTED BROKEN STATIONS") +
+    sm(z ? "no" : "ok", "Zero records removed", z, "ZERO RECORDS") +
+    sm(eR ? "am" : "ok", "Empty records removed", eR, "EMPTY RECORDS REMOVED") +
+    sm("", "Cells interpolated", `${nInt} (${R.added} rows added)`, "MISSING HOURS INTERPOLATED") +
+    sm("", "Calm wind set to 0", R.calmList.length, "CALM WIND") +
+    sm("", "Wind direction filled", dFill, "WIND DIRECTION FILLED") +
+    sm(R.fixes.length ? "am" : "ok", "Rounding fixes", `${R.fixes.length} (T ${R.tFix}, RH ${R.rhFix})`, "ROUNDING ISSUES FIXED") +
+    sm("", "06:00 max/min filled", `${R.fillList.length} rows`, "06:00 MAX/MIN FILLED") +
+    sm(R.extList.length ? "no" : "ok", "Extreme values", R.extList.length, "EXTREME VALUES") +
+    sm(R.pcpList.length ? "am" : "ok", "Heavy precip", R.pcpList.length, "HEAVY PRECIP") +
+    sm(R.hList.length ? "am" : "ok", "Empty wind direction", R.hList.length, "EMPTY WIND DIRECTION") +
+    `</div></div>`;
+  $("report").innerHTML = summary + h;
 }
 
 /* ---------- click a card: open and scroll to its report section ---------- */
@@ -1316,6 +1348,16 @@ $("srcPills").addEventListener("click", e => {
   const fl = el.tagName === "SPAN" ? "flashline" : "flash";
   el.classList.remove(fl); void el.offsetWidth; el.classList.add(fl);
   if (fl === "flashline") setTimeout(() => el.classList.remove(fl), 2500);
+});
+
+/* ---------- report: collapse / expand / summary jumps ---------- */
+$("repCollapse").addEventListener("click", () => document.querySelectorAll("#report details.rep").forEach(d => d.open = false));
+$("repExpand").addEventListener("click", () => document.querySelectorAll("#report details.rep").forEach(d => d.open = !!d.querySelector("pre"))); 
+$("report").addEventListener("click", e => {
+  const c = e.target.closest ? e.target.closest(".sm[data-jump]") : null; if (!c) return;
+  const key = c.getAttribute("data-jump");
+  const d = [...document.querySelectorAll("#report details.rep")].find(x => x.querySelector("summary").textContent.trim().startsWith(key));
+  if (d) { d.open = true; d.scrollIntoView({ behavior: "smooth", block: "start" }); d.classList.remove("flash"); void d.offsetWidth; d.classList.add("flash"); }
 });
 
 /* ---------- export ---------- */
@@ -1942,8 +1984,13 @@ async function msLoadLog() {
     try { msLog = JSON.parse(localStorage.getItem("stationValidationLog") || "null") || { list: null, seen: {}, checked: {}, cover: {} }; } catch (x) { msLog = { list: null, seen: {}, checked: {}, cover: {} }; }
     msLog.cover = msLog.cover || {};
   }
+  // no station list dropped yet (on any computer): use the built-in list from Daily_Missing_Stations_2026.xlsx
+  if (!msLog.list || !msLog.list.stations || !msLog.list.stations.length)
+    msLog.list = { stations: MS_DEFAULT_LIST.map(([id, type]) => ({ id, type, excelStatus: "", lastReported: "" })), source: "built-in default (Daily_Missing_Stations_2026.xlsx)", builtin: true };
   msShowListInfo();
 }
+// built-in station list (Stations sheet of Daily_Missing_Stations_2026.xlsx): [ID, type]
+const MS_DEFAULT_LIST = [["ADA","Loggernet"],["ALA","Loggernet"],["AMA","Loggernet"],["ANA","Loggernet"],["AOA","Loggernet"],["ASA","Loggernet"],["AWA","Loggernet"],["B1","Autocaller - GOES"],["B3","Autocaller - GOES"],["B4","Loggernet"],["B5","Autocaller - GOES"],["B7","Autocaller - Ravens"],["B8","Autocaller - GOES"],["BCA","Loggernet"],["BDA","Loggernet"],["BEA","Loggernet"],["BFA","Loggernet"],["BHA","Loggernet"],["BIA","Loggernet"],["BNA","Autocaller - GOES"],["BRA","Loggernet"],["BSA","Loggernet"],["BTA","Loggernet"],["BZA","Loggernet"],["C1","Loggernet"],["C2","Autocaller - Ravens"],["C3","Loggernet"],["C4","Autocaller - Ravens"],["C5","Loggernet"],["CAA","Loggernet"],["CCA","Loggernet"],["CFA","Autocaller - GOES"],["CLA","Loggernet"],["CMA","Autocaller - Ravens"],["CNA","Loggernet"],["CPA","Loggernet"],["CRA","Loggernet"],["CUA","Loggernet"],["CXA","Loggernet"],["CYA","Loggernet"],["DHA","Loggernet"],["DLA","Loggernet"],["DMA","Loggernet"],["DWA","Loggernet"],["E1","Loggernet"],["E5","Loggernet"],["E7","Loggernet"],["EAA","Loggernet"],["ECA","Loggernet"],["EDA","Autocaller - GOES"],["EHA","Loggernet"],["ELA","Loggernet"],["EUA","Loggernet"],["F1","Loggernet"],["F2","Autocaller - Ravens"],["F3","Loggernet"],["F4","Autocaller - GOES"],["F5","Autocaller - GOES"],["FGA","Loggernet"],["FLA","Loggernet"],["FNA","Loggernet"],["FOA","Loggernet"],["FPA","Loggernet"],["FSA","Loggernet"],["FTA","Loggernet"],["G1","Autocaller - GOES"],["G2","Autocaller - GOES"],["GFA","Loggernet"],["GHA","Loggernet"],["GTA","Loggernet"],["HHA","Loggernet"],["HKA","Loggernet"],["HLA","Loggernet"],["HOA","Loggernet"],["HPA","Loggernet"],["HUA","Loggernet"],["HZA","Loggernet"],["IMA","Loggernet"],["JCA","Loggernet"],["JEA","Autocaller - GOES"],["JOA","Autocaller - GOES"],["KAA","Loggernet"],["KBA","Loggernet"],["KEA","Loggernet"],["KMA","Loggernet"],["L1","Autocaller - Ravens"],["L2A","Autocaller - Ravens"],["L3","Loggernet"],["L5","Autocaller - GOES"],["LGA","Loggernet"],["LMA","Loggernet"],["LOA","Loggernet"],["MBA","Loggernet"],["MDA","Loggernet"],["MLA","Loggernet"],["MOA","Loggernet"],["MPA","Loggernet"],["MQA","Loggernet"],["MRA","Loggernet"],["MUA","Autocaller - Ravens"],["MYA","Loggernet"],["NMA","Loggernet"],["NOA","Loggernet"],["OLA","Loggernet"],["P1","Autocaller - Ravens"],["P2","Autocaller - Ravens"],["PAA","Loggernet"],["PBA","Loggernet"],["PBN","Loggernet"],["PDA","Loggernet"],["PEA","Loggernet"],["PMT","Autocaller - Temporary"],["POA","Loggernet"],["PSA","Loggernet"],["PUA","Loggernet"],["PVA","Loggernet"],["PYA","Loggernet"],["R1","Autocaller - Ravens"],["R2","Loggernet"],["R3","Autocaller - Ravens"],["R4","Autocaller - GOES"],["RBA","Loggernet"],["RCA","Loggernet"],["REA","Loggernet"],["RHA","Loggernet"],["RIA","Autocaller - GOES"],["RKA","Loggernet"],["RLA","Loggernet"],["S1","Autocaller - Globalstar"],["S2","Loggernet"],["S4","Loggernet"],["S5","Loggernet"],["S6","Loggernet"],["S7","Autocaller - Ravens"],["SAA","Loggernet"],["SDA","Loggernet"],["SEA","Loggernet"],["SHA","Loggernet"],["SIA","Loggernet"],["SLA","Loggernet"],["SNA","Loggernet"],["SPA","Loggernet"],["SQA","Loggernet"],["SRA","Autocaller - Ravens"],["STA","Loggernet"],["SUA","Loggernet"],["SVA","Loggernet"],["SWA","Loggernet"],["TCA","Loggernet"],["TGA","Loggernet"],["THA","Loggernet"],["TMA","Loggernet"],["TPA","Loggernet"],["TSA","Loggernet"],["TTA","Loggernet"],["TYA","Loggernet"],["VGA","Loggernet"],["VVA","Loggernet"],["W1","Loggernet"],["W2","Autocaller - Ravens"],["W3","Autocaller - GOES"],["W4","Autocaller - Ravens"],["W5","Loggernet"],["W6","Loggernet"],["W7","Loggernet"],["WAA","Loggernet"],["WCA","Loggernet"],["WDA","Loggernet"],["WEA","Autocaller - GOES"],["WFA","Loggernet"],["WMA","Loggernet"],["WRA","Loggernet"],["WUA","Autocaller - GOES"],["XSA","Loggernet"],["WYA","Loggernet"],["YAA","Autocaller - GOES"],["ZAA","Autocaller - GOES"],["DGA","wget"],["HDA","wget"],["HMA","wget"],["GLA","wget"],["GMA","wget"],["NDA","wget"],["PTA","wget"],["SOA","wget"],["WBM","wget"],["WGF","wget"],["WGM","wget"],["WJW","wget"],["XAA","wget"],["XMM","wget"],["ZIL","wget"],["ZLH","wget"],["ZPK","wget"],["ZSM","wget"],["AKA","wget"],["BARN","wget"],["BARR","wget"],["BDIA","wget"],["BROO","wget"],["CLAK","wget"],["CONS","wget"],["EDGE","wget"],["FLEE","wget"],["FTMC","wget"],["HAND","wget"],["KILL","wget"],["LEED","wget"],["LLS","wget"],["LODG","wget"],["MHAT","wget"],["OLDS","wget"],["OYEN","wget"],["PAUL","wget"],["SOCP","wget"],["STET","wget"],["STRA","wget"],["VEGR","wget"],["VERM","wget"],["VULC","wget"],["WARN","wget"],["WETA","wget"],["WWO","wget"],["WZG","wget"],["OLIV","wget"],["LIND","wget"],["ABEE","wget"],["LEGA","wget"],["ELKI","wget"],["BDAM","wget"],["KINI","wget"],["ATHA","wget"],["STAL","wget"],["CARR","wget"],["EVBR","wget"],["GLEN","wget"],["WMX","wget"],["YQL","wget"],["YQF","wget"],["PCI","wget"],["XEG","wget"],["876","Autocaller - Altalink"],["879","Autocaller - Altalink"],["722","Autocaller - Altalink"],["616","Autocaller - Altalink"],["723","Autocaller - Altalink"],["725","Autocaller - Altalink"],["863","Autocaller - Altalink"],["603","Autocaller - Altalink"],["763","Autocaller - Altalink"],["501","Autocaller - Altalink"],["753","Autocaller - Altalink"],["799","Autocaller - Altalink"],["743","Autocaller - Altalink"],["84L","Autocaller - Altalink"],["58L","Autocaller - Altalink"],["777","Autocaller - Altalink"]];
 // merge locally the same way the server does, then send; reload from the server so other computers' entries show too
 async function msSave(part) {
   if (part.list) msLog.list = { ...part.list, savedAt: new Date().toISOString() };
@@ -2106,10 +2153,12 @@ function msRender(date) {
   const L = msLog.list.stations, seenAll = msLog.seen, checked = msLog.checked;
   const DAY = 86400000, d0 = Date.parse(date + "T00:00:00Z");
   const dayStr = k => new Date(d0 - k * DAY).toISOString().slice(0, 10);
-  const isSeen = (d, id) => !!(seenAll[d] && seenAll[d][id]);
+  // the two toggles decide which evidence counts: auto = 06/12 sightings in loaded data, manual = FIRES export
+  const useA = $("msUseAuto").checked, useM = $("msUseManual").checked;
+  const isSeen = (d, id) => { const v = seenAll[d] && seenAll[d][id]; return !!v && v.split(", ").some(p => p === "FIRES" ? useM : useA); };
   // a day counts for a station if a FIRES export covered it, or an automatic check could see that station
   const covSet = {}; for (const [d, ids] of Object.entries(msLog.cover || {})) covSet[d] = new Set(ids);
-  const isChecked = (d, id) => !!checked[d] && (/FIRES/.test(checked[d]) || (covSet[d] && covSet[d].has(id)) || isSeen(d, id));
+  const isChecked = (d, id) => !!checked[d] && ((useM && /FIRES/.test(checked[d])) || (useA && covSet[d] && covSet[d].has(id)) || isSeen(d, id));
   const rows = L.map(s => {
     let run = 0;                                    // checked days in a row without the station being seen
     for (let k = 0; k < 400; k++) { const d = dayStr(k); if (!isChecked(d, s.id) || isSeen(d, s.id)) break; run++; }
@@ -2158,6 +2207,10 @@ $("msExport").addEventListener("click", () => {
   a.href = URL.createObjectURL(new Blob([lines.join("\r\n") + "\r\n"], { type: "text/csv" }));
   a.download = `missing_stations_${msLast.date}.csv`; document.body.appendChild(a); a.click(); a.remove();
 });
+for (const id of ["msUseAuto", "msUseManual"]) {
+  $(id).checked = store.get("stationHourly_" + id, "1") === "1";
+  $(id).addEventListener("change", () => { store.set("stationHourly_" + id, $(id).checked ? "1" : "0"); msRender(msLast ? msLast.date : msLatest()); });
+}
 msLoadLog().then(() => msRender(msLatest()));
 // refresh from the server every 5 minutes so entries from other computers show up
 setInterval(() => msLoadLog().then(() => { if (msLast) msRender(msLast.date); else msRender(msLatest()); }), 300000);
