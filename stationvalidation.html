@@ -141,6 +141,7 @@
   .spill .dot { width: 9px; height: 9px; border-radius: 50%; background: #9ca3af; }
   .spill.on { background: #dcfce7; color: #166534; border-color: #86efac; }
   .spill.on .dot { background: var(--ok); box-shadow: 0 0 6px var(--ok); }
+  .mapbtn { padding: 4px 12px; font-size: 12px; font-weight: 700; margin-right: 10px; background: #eef6ff; border-color: #93c5fd; }
   .hseg { display: inline-flex; align-items: center; gap: 0; margin-right: 10px; font-size: 12px; color: var(--mute); }
   .hseg .hsel { border: 1px solid var(--line); background: #fff; padding: 3px 10px; font-size: 12px; cursor: pointer; margin-left: -1px; }
   .hseg .hsel:first-of-type { border-radius: 6px 0 0 6px; margin-left: 6px; } .hseg .hsel:last-of-type { border-radius: 0 6px 6px 0; }
@@ -1336,6 +1337,7 @@ $("cards").addEventListener("click", e => {
 
 /* ---------- click a source pill: open STATIONS BY SOURCE and go to that source's stations ---------- */
 $("srcPills").addEventListener("click", e => {
+  if (e.target.closest && e.target.closest(".mapbtn")) { openStationMap(); return; }
   const hb = e.target.closest ? e.target.closest(".hsel") : null;
   if (hb) { pillMode = hb.getAttribute("data-h"); drawPills(); return; }
   const p = e.target.closest ? e.target.closest(".spill.jump") : null;
@@ -1417,6 +1419,16 @@ function loadList(url, idCol, nameCol, done) {
   }).catch(() => {});
 }
 loadList(STATION_LIST_URL, "Stn. ID", "Station Name", m => { ipList = m; });
+// full rows for the station map: coordinates (SfcMap stations.csv) and IP / telemetry (stationIP.csv)
+let stnGeo = new Map(), stnIP = new Map();
+function loadRows(url, done) { fetch(url, { cache: "no-store" }).then(r => r.ok ? r.text() : Promise.reject()).then(t => { const rows = parseCsv(t), hd = (rows[0] || []).map(h => h.trim().replace(/^\uFEFF/, "")); done(rows.slice(1).map(r => Object.fromEntries(hd.map((h, i) => [h, (r[i] || "").trim()])))); }).catch(() => {}); }
+loadRows(ALL_LIST_URL, rows => rows.forEach(r => { const id = cleanId(r.StationID || "").toUpperCase(); if (id) stnGeo.set(id, { lat: +r.Lat, lon: +r.Long, name: r.StationName, type: r.Type, elev: r.Elevation }); }));
+loadRows(STATION_LIST_URL, rows => rows.forEach(r => {
+  const id = cleanId(r["Stn. ID"] || "").toUpperCase(); if (!id) return;
+  const web = Object.entries(r).find(([k]) => /web access/i.test(k))?.[1] || "";
+  const ip = (r["IP Address"] || "").trim(), m = /:(\d+)/.exec(web.replace(/^https?:\/\//, "")), port = m ? m[1] : "8000";
+  stnIP.set(id, { ip, port, web: /^https?:/.test(web) ? web : (ip ? `http://${ip}:${port}` : ""), telemetry: r.Telemetry || "", provider: r["Service Provider"] || "", name: r["Station Name"] || "" });
+}));
 loadList(ALL_LIST_URL, "StationID", "StationName", m => { allList = m; });
 function refList() {
   // only logger data loaded -> compare with stationIP.csv (the loggers); Wget or dropped files loaded too -> the full station list
@@ -1961,7 +1973,8 @@ function drawPills() {
   }
   const listN = (typeof msLog !== "undefined" && msLog.list && msLog.list.stations) ? msLog.list.stations.length : 0;
   const seg = ["auto", "06", "12"].map(m => `<button class="hsel ${pillMode === m ? "on" : ""}" data-h="${m}" title="${m === "auto" ? "Auto: 06 before 12:00 GMT-6, 12 after (default)" : "Always check " + m + ":00"}">${m === "auto" ? "Auto" : m + ":00"}</button>`).join("");
-  el.innerHTML = `<span class="hseg" title="Which hour the pills check">Check hour: ${seg}</span>` +
+  el.innerHTML = `<button class="btn mapbtn" title="Open a map of all stations in a new window: what is in / missing at 06:00 and 12:00, source of each station, IP link, filters">Station map</button>` +
+    `<span class="hseg" title="Which hour the pills check">Check hour: ${seg}</span>` +
     `<span>Data in for <b>${hh}:00 GMT-6</b> today (${today})${pillMode === "auto" ? " (auto)" : ""} - shared by all computers:</span>` +
     SOURCES.map(s => {
       // each pill: stations with data at the check hour / stations expected from that source; the pill fills up to match
@@ -1991,6 +2004,120 @@ function expectedFor(key) {
   if (key === "fts" && ftsSrv) return tag(idsInText(ftsSrv.text), "stations in Ftsfile.csv");
   return null;
 }
+// ---------- station map (pop-up window) ----------
+function stationMapData() {
+  const today = ymd(todayNaive()), day = (msLog.seen && msLog.seen[today]) || {};
+  const exp = {}; for (const s of SOURCES) { const L = expectedFor(s.key); if (L) L.forEach(id => { if (!exp[id]) exp[id] = s.key; }); }
+  const xl = new Map((msLog.list?.stations || []).map(x => [x.id, x.type || ""]));
+  const ids = new Set([...stnGeo.keys(), ...xl.keys(), ...Object.keys(exp)]);
+  const lab = k => SOURCES.find(x => x.key === k)?.label || k;
+  const seenAt = (v, hh) => !v ? [] : v.split(", ").filter(p => p.endsWith(" " + hh) || (p === "FIRES")).map(p => p === "FIRES" ? "FIRES" : lab(p.replace(/ \d\d$/, "").replace(/^logger$/, "ip").replace(/^csv$/, "campbell")));
+  const out = [];
+  for (const id of ids) {
+    const g = stnGeo.get(id), ipx = stnIP.get(id), v = day[id] || "";
+    const src = exp[id] || (xl.get(id) === "wget" ? "wget" : /autocaller/i.test(xl.get(id) || "") ? "fts" : ipx ? "ip" : "");
+    out.push({ id, name: g?.name || ipx?.name || (allList && allList.get(id)) || "", lat: g?.lat, lon: g?.lon, sfcType: g?.type || "", elev: g?.elev || "",
+      src, srcLabel: src ? lab(src) : "unknown", excelType: xl.get(id) || "", inList: xl.has(id),
+      s06: seenAt(v, "06"), s12: seenAt(v, "12"), ip: ipx?.ip || "", port: ipx?.port || "", web: ipx?.web || "", telemetry: ipx?.telemetry || "", provider: ipx?.provider || "" });
+  }
+  return { today, now: fmtT(loggerNow()), auto: pillTarget(), stations: out.sort((a, b) => a.id < b.id ? -1 : 1),
+           sources: SOURCES.map(s => ({ key: s.key, label: s.label, color: SRC_COLOR[s.key] })) };
+}
+window.__stationMapData = stationMapData;
+function openStationMap() {
+  const w = window.open("", "stationmap", "width=1200,height=850");
+  if (!w) { alert("Pop-up blocked - allow pop-ups for orangecore.net to open the map."); return; }
+  w.document.open(); w.document.write(STATION_MAP_HTML); w.document.close();
+}
+const STATION_MAP_HTML = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Station map - 06 / 12 check</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+ html,body{margin:0;height:100%;font:13px system-ui,sans-serif;color:#1d2330}
+ #wrap{display:flex;height:100%} #side{width:300px;padding:10px 12px;overflow:auto;border-right:1px solid #ddd;background:#fafbfc} #map{flex:1}
+ h3{margin:4px 0 8px;font-size:15px} .grp{margin:10px 0 4px;font-weight:700;font-size:12px;color:#555;text-transform:uppercase;letter-spacing:.04em}
+ label{display:flex;align-items:center;gap:6px;margin:3px 0;cursor:pointer} .sw{width:12px;height:12px;border-radius:50%;display:inline-block;border:1px solid rgba(0,0,0,.3)}
+ .seg button{border:1px solid #ccd;background:#fff;padding:3px 10px;cursor:pointer;margin-right:-1px} .seg button.on{background:#1f9d55;color:#fff;border-color:#1f9d55;font-weight:700}
+ input[type=text]{width:100%;box-sizing:border-box;padding:5px 8px;border:1px solid #ccd;border-radius:6px}
+ .cnt{color:#555;font-size:12px;margin-left:auto} #list{margin-top:8px;font-family:ui-monospace,monospace;font-size:12px;max-height:260px;overflow:auto}
+ #list div{cursor:pointer;padding:1px 2px} #list div:hover{background:#eef}
+ .pop b{font-size:14px} .pop table{border-collapse:collapse;margin-top:4px} .pop td{padding:1px 6px 1px 0;vertical-align:top} .ok{color:#1f9d55;font-weight:700} .no{color:#d33a2f;font-weight:700}
+ button.r{margin-top:8px;padding:4px 10px;border:1px solid #ccd;background:#fff;border-radius:6px;cursor:pointer}
+</style></head><body><div id="wrap"><div id="side">
+ <h3>Station map</h3><div id="stamp" style="color:#666;font-size:12px"></div>
+ <div class="grp">Check hour</div><div class="seg" id="hseg"><button data-h="06">06:00</button><button data-h="12">12:00</button></div>
+ <div class="grp">Status</div>
+ <label><input type="checkbox" class="fst" value="ok" checked><span class="sw" style="background:#1f9d55"></span>Has data<span class="cnt" id="c_ok"></span></label>
+ <label><input type="checkbox" class="fst" value="miss" checked><span class="sw" style="background:#d33a2f"></span>Missing<span class="cnt" id="c_miss"></span></label>
+ <label><input type="checkbox" class="fst" value="nolist" checked><span class="sw" style="background:#9ca3af"></span>No source expected<span class="cnt" id="c_nolist"></span></label>
+ <div style="color:#666;font-size:11px;margin-top:2px">Dot fill = status at the check hour, ring = station source</div>
+ <div class="grp">Source (station kind)</div><div id="srcf"></div>
+ <div class="grp">Search</div><input type="text" id="q" placeholder="ID or name">
+ <button class="r" id="refresh">Refresh from the page</button>
+ <div class="grp">Stations shown <span id="nshow"></span></div><div id="list"></div>
+ <div id="nopos" style="color:#b45309;font-size:12px;margin-top:6px"></div>
+</div><div id="map"></div></div>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"><\/script>
+<script>
+let D = null, hour = null, layer = null, marks = {};
+const map = L.map("map").setView([55, -115], 6);
+L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 13, attribution: "&copy; OpenStreetMap" }).addTo(map);
+const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+function load() {
+  try { D = window.opener && window.opener.__stationMapData ? window.opener.__stationMapData() : null; } catch (e) { D = null; }
+  if (!D) { document.getElementById("stamp").textContent = "The station page is closed - reopen the map from it."; return; }
+  if (!hour) hour = D.auto;
+  document.getElementById("stamp").textContent = "Today " + D.today + " - updated " + D.now + " GMT-6 - shared log, all computers";
+  const sf = document.getElementById("srcf");
+  if (!sf.children.length) sf.innerHTML = D.sources.map(s => '<label><input type="checkbox" class="fsrc" value="' + s.key + '" checked><span class="sw" style="background:' + s.color + '"></span>' + esc(s.label) + '<span class="cnt" id="cs_' + s.key + '"></span></label>').join("") +
+    '<label><input type="checkbox" class="fsrc" value="" checked><span class="sw" style="background:#fff"></span>unknown<span class="cnt" id="cs_"></span></label>';
+  document.querySelectorAll(".fsrc,.fst").forEach(x => x.onchange = draw);
+  draw();
+}
+function status(s) { const v = hour === "06" ? s.s06 : s.s12; return v.length ? "ok" : s.src ? "miss" : "nolist"; }
+function draw() {
+  if (!D) return;
+  document.querySelectorAll("#hseg button").forEach(b => b.classList.toggle("on", b.dataset.h === hour));
+  const st = new Set([...document.querySelectorAll(".fst:checked")].map(x => x.value)), sr = new Set([...document.querySelectorAll(".fsrc:checked")].map(x => x.value));
+  const q = document.getElementById("q").value.trim().toUpperCase();
+  if (layer) layer.remove(); layer = L.layerGroup().addTo(map); marks = {};
+  const cnt = { ok: 0, miss: 0, nolist: 0 }, cs = {}; const shown = [], nopos = [];
+  for (const s of D.stations) {
+    const k = status(s); cnt[k]++; cs[s.src] = (cs[s.src] || 0) + 1;
+    if (!st.has(k) || !sr.has(s.src)) continue;
+    if (q && !(s.id.includes(q) || (s.name || "").toUpperCase().includes(q))) continue;
+    shown.push(s);
+    if (!(s.lat && s.lon)) { nopos.push(s.id); continue; }
+    const col = k === "ok" ? "#1f9d55" : k === "miss" ? "#d33a2f" : "#9ca3af";
+    const srcCol = (D.sources.find(x => x.key === s.src) || {}).color || "#fff";
+    const m = L.circleMarker([s.lat, s.lon], { radius: 7, color: srcCol, weight: 3, fillColor: col, fillOpacity: .9 }).addTo(layer);
+    m.bindTooltip(s.id, { direction: "top" }); m.bindPopup(pop(s)); marks[s.id] = m;
+  }
+  for (const k in cnt) document.getElementById("c_" + k).textContent = cnt[k];
+  for (const s of D.sources.concat([{ key: "" }])) { const e = document.getElementById("cs_" + s.key); if (e) e.textContent = cs[s.key] || 0; }
+  document.getElementById("nshow").textContent = "(" + shown.length + ")";
+  document.getElementById("list").innerHTML = shown.map(s => '<div data-id="' + s.id + '"><span style="color:' + (status(s) === "ok" ? "#1f9d55" : status(s) === "miss" ? "#d33a2f" : "#999") + '">&#9679;</span> ' + esc(s.id.padEnd(5)) + " " + esc(s.srcLabel) + "</div>").join("");
+  document.getElementById("nopos").textContent = nopos.length ? "No coordinates (not in SfcMap stations.csv): " + nopos.join(", ") : "";
+  if (!window.__fitted && Object.keys(marks).length) { map.fitBounds(L.featureGroup(Object.values(marks)).getBounds().pad(0.05)); window.__fitted = true; }
+}
+function pop(s) {
+  const row = (k, v) => "<tr><td>" + k + "</td><td>" + v + "</td></tr>";
+  const seen = v => v.length ? '<span class="ok">data</span> (' + esc(v.join(", ")) + ")" : '<span class="no">missing</span>';
+  const tbl = s.ip ? '<a href="' + esc(s.web || ("http://" + s.ip + ":" + s.port)) + '" target="_blank">' + esc(s.ip + ":" + s.port) + '</a> &nbsp;<a href="http://' + esc(s.ip) + ":" + esc(s.port) + '/command=TableDisplay&table=Hourly&records=24" target="_blank">Hourly table</a>' : "-";
+  return '<div class="pop"><b>' + esc(s.id) + "</b> " + esc(s.name) + "<table>" +
+    row("Source", "<b>" + esc(s.srcLabel) + "</b>" + (s.excelType ? " (" + esc(s.excelType) + ")" : "")) +
+    row("06:00", seen(s.s06)) + row("12:00", seen(s.s12)) +
+    row("IP", tbl) + (s.telemetry ? row("Telemetry", esc(s.telemetry + (s.provider ? " - " + s.provider : ""))) : "") +
+    (s.sfcType ? row("Type", esc(s.sfcType)) : "") + (s.elev ? row("Elevation", esc(s.elev) + " m") : "") +
+    (s.lat ? row("Lat / Lon", s.lat.toFixed(3) + ", " + s.lon.toFixed(3)) : "") + "</table></div>";
+}
+document.getElementById("hseg").onclick = e => { const b = e.target.closest("button"); if (b) { hour = b.dataset.h; draw(); } };
+document.getElementById("q").oninput = draw;
+document.getElementById("refresh").onclick = load;
+document.getElementById("list").onclick = e => { const d = e.target.closest("[data-id]"); if (!d) return; const m = marks[d.dataset.id]; if (m) { map.setView(m.getLatLng(), 9); m.openPopup(); } };
+setInterval(load, 300000);
+load();
+<\/script></body></html>`;
+
 // big TOTAL with a stacked bar: each station counted once, coloured by the first source (in pill order) that has it
 const SRC_COLOR = { ip: "#2563eb", bgan: "#d97706", wget: "#0d9488", fts: "#7c3aed", campbell: "#db2777", fires: "#ea580c" };
 function totalBlock(any, got, listN, hh) {
