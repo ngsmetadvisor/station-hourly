@@ -120,6 +120,8 @@
   .btn.fetchall:disabled { background: #8fcfa9; border-color: #8fcfa9; }
   .btn.cellbtn { font-weight: 700; min-width: 160px; background: #e8eefc; border-color: #9db4e6; color: #1d2330; }
   .btn.ftsbtn { font-weight: 700; min-width: 160px; background: #f3ecfb; border-color: #b9a2dc; }
+  .lsbox { font: 12px/1.6 ui-monospace, Consolas, monospace; margin-top: 4px; word-spacing: 4px; }
+  .lsbox .dup { background: #fde68a; color: #92400e; border-radius: 3px; padding: 0 2px; font-weight: 700; }
   .whatfetch { margin-top: 10px; font-size: 13px; }
   .whatfetch summary { cursor: pointer; color: var(--mute); }
   .whatfetch table { border-collapse: collapse; margin-top: 6px; }
@@ -314,6 +316,16 @@
     <div class="hint" style="margin-top:4px">CAMPBELLSCI*.csv files: stations in the BGAN list count as <b>BGAN</b>, all others as <b>Campbell (other)</b>.
       A pill is <b class="c-grn">green</b> when every station in its list has data, <b class="c-amb">yellow</b> when only some do.</div>
   </details>
+  <details class="bganset"><summary>Wget station list (auto) <span class="c-mute" id="lsWgetN"></span></summary>
+    <div class="hint" style="margin-top:4px">Every station in the saved Wget (ACIS) files, plus every station ever seen from Wget in the shared log - so a station ACIS stops sending still counts as expected (and shows as missing).</div>
+    <div class="lsbox" id="lsWget"></div></details>
+  <details class="bganset"><summary>FTS station list (auto) <span class="c-mute" id="lsFtsN"></span></summary>
+    <div class="hint" style="margin-top:4px">Every station in the imported Ftsfile.csv (Fetch FTS) and dropped fts*.csv files, plus every station ever seen from FTS in the shared log.</div>
+    <div class="lsbox" id="lsFts"></div></details>
+  <details class="bganset"><summary>Campbell Sci IP (cellular) station list (auto) <span class="c-mute" id="lsIpN"></span></summary>
+    <div class="hint" style="margin-top:4px">stationIP.csv, without the stations in the BGAN list - the loggers Fetch Campbell Sci cellular calls.</div>
+    <div class="lsbox" id="lsIp"></div></details>
+  <div class="hint" id="lsDup" style="margin-top:6px"></div>
   <div class="rules hidden" id="rulesBox"></div>
   <div class="pills" id="srcPills"></div>
   <div class="hint" id="wgetHint"></div>
@@ -469,7 +481,7 @@ async function phpError(r) {
 const store = { get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : v; } catch (e) { return d; } },
                 set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} } };
 $("bgan").value = store.get("stationHourlyBgan", DEFAULT_BGAN);
-$("bgan").addEventListener("change", () => { $("bgan").value = bganSet().size ? [...bganSet()].join(" ") : ""; store.set("stationHourlyBgan", $("bgan").value); });
+$("bgan").addEventListener("change", () => { $("bgan").value = bganSet().size ? [...bganSet()].join(" ") : ""; store.set("stationHourlyBgan", $("bgan").value); drawPills(); });
 function inBganWindow(d) { const m = (d || new Date()).getMinutes(); return BGAN_MINUTES.some(x => m >= x && m < x + BGAN_WINDOW_LEN); }
 function nextBganWindow(d) {
   const t = new Date(d || Date.now()); t.setSeconds(0, 0);
@@ -512,7 +524,7 @@ function tick() {
 }
 tick(); setInterval(tick, 1000);
 setInterval(() => { try { drawPills(); } catch (e) {} }, 60000);
-$("bganReset").addEventListener("click", () => { $("bgan").value = DEFAULT_BGAN; store.set("stationHourlyBgan", DEFAULT_BGAN); });
+$("bganReset").addEventListener("click", () => { $("bgan").value = DEFAULT_BGAN; store.set("stationHourlyBgan", DEFAULT_BGAN); drawPills(); });
 const DEFAULT_CAMPBELL = "AOA ASA DLA EUA HZA HOA JCA PEA RCA TCA XSA";     // other agencies' Campbell Sci stations
 $("campList").value = store.get("stationHourlyCampbell", DEFAULT_CAMPBELL) || DEFAULT_CAMPBELL;
 $("campReset").addEventListener("click", () => { $("campList").value = DEFAULT_CAMPBELL; store.set("stationHourlyCampbell", DEFAULT_CAMPBELL); drawPills(); });
@@ -1979,6 +1991,7 @@ function systemSeen() {
 }
 function drawPills() {
   const el = $("srcPills"); if (!el) return;
+  try { drawLists(); } catch (e) {}
   const today = ymd(todayNaive()), hh = pillTarget(), day = systemSeen();
   const count = {}, got = {}; SOURCES.forEach(s => { count[s.key] = 0; got[s.key] = new Set(); });
   const any = new Set();                                  // every station with data at this hour, from any source (counted once)
@@ -2013,14 +2026,44 @@ function drawPills() {
 }
 // stations each source is expected to deliver (the "of N" on its pill)
 function idsInText(t) { const o = new Set(); if (!t) return o; t.split(/\r?\n/).forEach(l => { const id = cleanId(l.split(/[,\t]/)[0] || "").toUpperCase(); if (id && /^[A-Z0-9]{1,10}$/.test(id) && !/^(NAME|STN|STATION)$/.test(id)) o.add(id); }); return o; }
+// stations ever seen from one source in the shared log (any day) - keeps a station "expected" after it stops coming
+function everSeen(key) {
+  const o = new Set();
+  for (const day of Object.values(msLog.seen || {})) for (const [id, v] of Object.entries(day)) if (v.split(", ").some(p => p.split(" ")[0] === key)) o.add(id.toUpperCase());
+  return o;
+}
+function autoList(key) {
+  if (key === "ip") { if (!ipList) return null; const b = bganSet(); return new Set([...ipList.keys()].map(x => cleanId(x).toUpperCase()).filter(x => x && !b.has(x))); }
+  if (key === "wget") { const o = everSeen("wget"); if (wgetSrv) idsInText(wgetSrv.text).forEach(x => o.add(x)); return o; }
+  if (key === "fts") {
+    const o = everSeen("fts"); if (ftsSrv) idsInText(ftsSrv.text).forEach(x => o.add(x));
+    dropped.filter(f => /^fts/i.test(f.name)).forEach(f => idsInText(f.text).forEach(x => o.add(x)));
+    return o;
+  }
+  return null;
+}
 function expectedFor(key) {
-  const tag = (set, src) => { set.src = src; return set; };
+  const tag = (set, src) => { if (!set) return null; set.src = src; return set; };
   if (key === "bgan") return tag(bganSet(), "BGAN list");
   if (key === "campbell") return tag(campSet(), "Campbell list");
-  if (key === "ip" && ipList) { const b = bganSet(); return tag(new Set([...ipList.keys()].map(x => cleanId(x).toUpperCase()).filter(x => x && !b.has(x))), "stationIP.csv without BGAN"); }
-  if (key === "wget" && wgetSrv) return tag(idsInText(wgetSrv.text), "stations in the Wget files");
-  if (key === "fts" && ftsSrv) return tag(idsInText(ftsSrv.text), "stations in Ftsfile.csv");
+  if (key === "ip") return tag(autoList("ip"), "Campbell Sci IP list (stationIP.csv without BGAN)");
+  if (key === "wget") { const L = autoList("wget"); return L && L.size ? tag(L, "Wget list (files + ever seen)") : null; }
+  if (key === "fts") { const L = autoList("fts"); return L && L.size ? tag(L, "FTS list (Ftsfile.csv + fts files + ever seen)") : null; }
   return null;
+}
+// show the three auto lists and flag stations that are in more than one list
+function drawLists() {
+  const lists = { "BGAN": bganSet(), "Campbell (other)": campSet(), "Campbell Sci IP": autoList("ip") || new Set(), "Wget": autoList("wget") || new Set(), "FTS": autoList("fts") || new Set() };
+  const where = new Map();
+  for (const [n, L] of Object.entries(lists)) L.forEach(id => { if (!where.has(id)) where.set(id, []); where.get(id).push(n); });
+  const dups = [...where].filter(([, v]) => v.length > 1).sort((a, b) => a[0] < b[0] ? -1 : 1);
+  const dupSet = new Set(dups.map(d => d[0]));
+  const show = (id, L, nid) => { $(nid).textContent = `- ${L.size} stations`; $(id).innerHTML = [...L].sort().map(x => dupSet.has(x) ? `<span class="dup" title="also in: ${esc(where.get(x).join(", "))}">${esc(x)}</span>` : esc(x)).join(" ") || '<span class="c-mute">none yet</span>'; };
+  show("lsWget", lists["Wget"], "lsWgetN"); show("lsFts", lists["FTS"], "lsFtsN"); show("lsIp", lists["Campbell Sci IP"], "lsIpN");
+  $("lsDup").innerHTML = dups.length
+    ? `<b class="c-amb">In more than one list: ${dups.length} station(s)</b> - ` + dups.map(([id, v]) => `<b>${esc(id)}</b> (${esc(v.join(" + "))})`).join(", ") +
+      ` <span class="c-mute">- remove it from the list it does not belong to (BGAN / Campbell lists are editable above)</span>`
+    : `<span class="c-grn">No station is in more than one list.</span>`;
 }
 // ---------- station map (pop-up window) ----------
 function stationMapData() {
