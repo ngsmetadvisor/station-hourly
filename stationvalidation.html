@@ -227,7 +227,7 @@
           <span class="lastf" id="lastBgan"></span>
         </div>
         <div class="controls" style="margin-top:8px">
-          <button class="btn wgetbtn" id="wgetBtn" title="Download the ACIS hourly FIRES files (same as the .bat) through acis_fetch.php on orangecore.net. The files are kept on the server: finished days are never downloaded again, today is downloaded again after 5 minutes. Opening the page loads the kept files without calling ACIS">Fetch Wget</button>
+          <button class="btn wgetbtn" id="wgetBtn" title="Starts the Wget (ACIS) fetch workflow on GitHub. GitHub asks acis_fetch.php on orangecore.net to download the ACIS hourly FIRES files (same as the .bat) - the ACIS username, password and link stay in the PHP on the server. The files are kept on the server: finished days are never downloaded again. GitHub also runs it by itself every hour at :40. If GitHub fails, the page asks the server directly">Fetch Wget</button>
           <span class="lastf" id="lastWget"></span>
           <label class="f" title="Set automatically when the page opens: 4 on Monday before 12:00 (covers the weekend), otherwise 1. You can change it before fetching.">Wget: number of days (auto: Mon morning 4, else 1)
             <input type="number" id="wgetDays" value="1" min="1" max="62">
@@ -246,7 +246,7 @@
             <tr><td><b>Fetch Campbell Sci cellular</b></td><td><b>IP loggers</b> - the Campbell Sci stations in stationIP.csv, read by IP through the GitHub workflow (Hourly table, Number of days) - pill <i>IP (Campbell Sci)</i></td></tr>
             <tr><td><b>Retry failed</b></td><td>only the IP loggers that did not answer in the last fetch</td></tr>
             <tr><td><b>Fetch BGAN</b></td><td><i>off</i> - BGAN satellite stations do not answer GitHub; get them from CAMPBELLSCI*.csv - pill <i>BGAN</i></td></tr>
-            <tr><td><b>Fetch Wget</b></td><td><b>ACIS</b> hourly FIRES files (same as the .bat; ECCC / Alberta Agriculture stations) through acis_fetch.php, kept on orangecore.net (Wget days) - pill <i>Wget</i></td></tr>
+            <tr><td><b>Fetch Wget</b></td><td><b>ACIS</b> hourly FIRES files (same as the .bat; ECCC / Alberta Agriculture stations). Runs on GitHub (workflow <i>Wget (ACIS) fetch</i>, also every hour at :40), which asks acis_fetch.php - the ACIS login stays on orangecore.net. Kept on the server (Wget days) - pill <i>Wget</i></td></tr>
             <tr><td><b>Fetch FTS</b></td><td><b>Elements 360</b> Ftsfile.csv (autocaller / FTS stations) through fts_fetch.php, kept on orangecore.net - pill <i>FTS</i></td></tr>
             <tr><td><b>Load all saved data</b></td><td>no fetch - re-reads what any computer already fetched or dropped: IP logger data (GitHub), Wget + FTS + dropped files (orangecore.net), timeline and missing logs</td></tr>
             <tr><td><b>Drop CSV files</b></td><td>anything else - CAMPBELLSCI*.csv (BGAN + other agencies), FIRES exports, master.csv ... (no fetch)</td></tr>
@@ -1792,45 +1792,90 @@ function wgetProg(pct, txt, cls) {
   const box = $("wgetProg"); box.classList.remove("hidden", "ok", "fail"); if (cls) box.classList.add(cls);
   $("wgetBar").value = Math.max(0, Math.min(100, pct)); $("wgetTxt").innerHTML = txt;
 }
+// (2026-12-02, CN) Fetch Wget runs on GitHub: the "Wget (ACIS) fetch" workflow asks acis_fetch.php to download each day.
+// The ACIS username, password and link stay in the PHP on the server - GitHub and this page never see them.
+// If the GitHub route fails, the page asks acis_fetch.php directly (the old way) and says so.
+const WGET_WF = "wget_fetch.yml";
+async function wgetViaGithub(n, say) {
+  const started = Date.now();
+  for (let k = 0; ; k++) {                       // a run already going (e.g. the hourly one): wait, then start ours
+    const r = await ghApi(`/actions/workflows/${WGET_WF}/dispatches`, "POST", JSON.stringify({ ref: BRANCH, inputs: { days: String(n) } }));
+    if (r.status === 204) break;
+    if (r.status === 409 && k < 60) { say("another Wget run is going on GitHub - waiting for it to finish"); await wait(5000); continue; }
+    throw new Error(await phpError(r));
+  }
+  const sent = Date.now();
+  for (let k = 0; k < 150; k++) {                // up to ~10 minutes
+    await wait(4000);
+    const r = await ghApi(`/actions/workflows/${WGET_WF}/runs?event=workflow_dispatch&per_page=5`);
+    if (!r.ok) throw new Error(await phpError(r));
+    const run = ((await r.json()).workflow_runs || []).find(x => new Date(x.created_at).getTime() >= sent - 60000);
+    if (!run) { say("waiting for GitHub to start the run"); continue; }
+    if (run.status !== "completed") { say(`GitHub run ${run.status.replace("_", " ")}`, run.html_url); continue; }
+    if (run.conclusion !== "success") { const e = new Error(`GitHub run ${run.conclusion}`); e.url = run.html_url; throw e; }
+    return run;
+  }
+  throw new Error("timed out waiting for GitHub");
+}
 async function fetchWget(opt = {}) {
   if (wgetBusy || (busy && !opt.force)) return;
   wgetBusy = true; $("wgetBtn").disabled = true;
-  const dates = wgetDates(), got = [], t0 = Date.now(), n = dates.length;
-  let timer, dayStart = Date.now(), i = 0;
+  const dates = wgetDates(), t0 = Date.now(), n = dates.length;
+  let got = [], via = "GitHub", ghNote = "", runUrl = "", stage = "starting the GitHub run", timer, i = 0, dayStart = Date.now();
+  const link = () => runUrl ? ` &nbsp;<a href="${esc(runUrl)}" target="_blank" rel="noopener">open run on GitHub</a>` : "";
+  const est = 25 + n * WGET_DAY_SECS;            // GitHub start-up + ACIS time per day (only for the bar)
+  const showGh = () => {
+    const secs = (Date.now() - t0) / 1000;
+    wgetProg(Math.min(88, secs / est * 88), `<b>GitHub: ${esc(stage)}</b> - ${n} day(s) (${dates[0].slice(5)}${n > 1 ? " to " + dates[n - 1].slice(5) : ""}) ... ${Math.round(secs)} s${link()}`);
+    $("wgetBtn").textContent = "Fetching Wget (GitHub)...";
+  };
   const done = () => got.length ? ` &nbsp;<span class="c-mute">done: ${got.map(x => x.date.slice(5) + (x.ok ? (x.from === "server" ? " kept" : " new") : " failed")).join(", ")}</span>` : "";
-  const show = () => {
+  const showDirect = () => {
     const secs = (Date.now() - dayStart) / 1000, part = Math.min(0.95, secs / WGET_DAY_SECS);
-    wgetProg((i + part) / n * 90, `<b>Day ${i + 1} of ${n}: ${dates[i]}</b> - asking ACIS (a day can take up to ~40 s) ... ${Math.round(secs)} s` +
+    wgetProg((i + part) / n * 90, `${ghNote}<b>Day ${i + 1} of ${n}: ${dates[i]}</b> - asking ACIS through the server ... ${Math.round(secs)} s` +
       ` &nbsp;|&nbsp; total ${Math.round((Date.now() - t0) / 1000)} s${done()}`);
     $("wgetBtn").textContent = `Fetching Wget ${i + 1}/${n}...`;
   };
   try {
-    timer = setInterval(show, 500);
-    for (i = 0; i < n; i++) {
-      dayStart = Date.now(); show();
-      const d = dates[i];
-      try {
-        const j = await wgetJson(`${WGET_PHP}?date=${d}&json=1`);
-        got.push(...(j.days || []));
-        if ((j.days || []).some(x => x.code === 401)) { got.push(...dates.slice(i + 1).map(x => ({ date: x, ok: false, error: "skipped - wrong ACIS login" }))); break; }
-      } catch (e) { got.push({ date: d, ok: false, error: e.message }); }
-    }
-  } finally { clearInterval(timer); }
+    timer = setInterval(showGh, 500); showGh();
+    await wgetViaGithub(n, (m, url) => { stage = m; if (url) runUrl = url; });
+    clearInterval(timer);
+    stage = "finished - reading the kept files"; showGh();
+    got = (await wgetJson(`${WGET_PHP}?saved=1&days=${n}`)).days || [];
+    got.forEach(x => { if (x.ok) x.from = "github"; });
+  } catch (e) {
+    clearInterval(timer);
+    if (e.url) runUrl = e.url;
+    ghNote = `<span class="c-red">GitHub route failed (${esc(e.message)})${link()} - fetching straight from the server instead.</span><br>`;
+    via = "the server (GitHub failed)"; got = [];
+    try {
+      timer = setInterval(showDirect, 500);
+      for (i = 0; i < n; i++) {
+        dayStart = Date.now(); showDirect();
+        const d = dates[i];
+        try {
+          const j = await wgetJson(`${WGET_PHP}?date=${d}&json=1`);
+          got.push(...(j.days || []));
+          if ((j.days || []).some(x => x.code === 401)) { got.push(...dates.slice(i + 1).map(x => ({ date: x, ok: false, error: "skipped - wrong ACIS login" }))); break; }
+        } catch (e2) { got.push({ date: d, ok: false, error: e2.message }); }
+      }
+    } finally { clearInterval(timer); }
+  }
   wgetBuild(got);
   const okN = got.filter(x => x.ok).length, newN = got.filter(x => x.ok && x.from === "acis").length, fails = got.filter(x => !x.ok);
   const secs = Math.round((Date.now() - t0) / 1000);
   if (!opt.noRecheck) {
-    wgetProg(95, `Downloaded - checking the data again ...${done()}`);
+    wgetProg(95, `${ghNote}Downloaded - checking the data again ...`);
     try {
       if (lastSource !== "github" && dropped.length) await processDropped(); else await loadAndProcess();
     } catch (e) { fails.push({ date: "re-check", error: e.message }); }
   }
   const login = got.some(x => x.code === 401);
-  wgetProg(100, (fails.length ? `<b>Finished with problems</b> (${secs} s): ` : `<b>Done</b> (${secs} s): `) +
-    `${okN} of ${n} day(s) loaded - ${newN} new from ACIS, ${okN - newN} kept on the server` +
+  wgetProg(100, ghNote + (fails.length ? `<b>Finished with problems</b> (${secs} s, via ${via}): ` : `<b>Done</b> (${secs} s, via ${via}): `) +
+    (via === "GitHub" ? `${okN} of ${n} day(s) loaded` : `${okN} of ${n} day(s) loaded - ${newN} new from ACIS, ${okN - newN} kept on the server`) +
     (fails.length ? ` - failed: ${fails.map(x => esc(x.date) + (x.error ? " (" + esc(x.error) + ")" : "")).join(", ")}` : "") +
-    (login ? " - wrong ACIS username or password, check acis_config.php on the server" : ""),
-    fails.length ? "fail" : "ok");
+    (login ? " - wrong ACIS username or password, check acis_config.php on the server" : "") + link(),
+    fails.length || ghNote ? "fail" : "ok");
   $("wgetBtn").textContent = "Fetch Wget";
   wgetBusy = false; $("wgetBtn").disabled = false;
   return { ok: okN, n, fails: fails.length };
