@@ -240,7 +240,7 @@
             <tr><td><b>Fetch BGAN</b></td><td><i>off</i> - BGAN satellite stations do not answer GitHub; get them from CAMPBELLSCI*.csv - pill <i>BGAN</i></td></tr>
             <tr><td><b>Fetch Wget</b></td><td><b>ACIS</b> hourly FIRES files (same as the .bat; ECCC / Alberta Agriculture stations) through acis_fetch.php, kept on orangecore.net (Wget days) - pill <i>Wget</i></td></tr>
             <tr><td><b>Fetch FTS</b></td><td><b>Elements 360</b> Ftsfile.csv (autocaller / FTS stations) through fts_fetch.php, kept on orangecore.net - pill <i>FTS</i></td></tr>
-            <tr><td><b>Load all saved data</b></td><td>no fetch - re-reads what any computer already fetched: IP logger data (GitHub), Wget + FTS (orangecore.net), timeline and missing logs</td></tr>
+            <tr><td><b>Load all saved data</b></td><td>no fetch - re-reads what any computer already fetched or dropped: IP logger data (GitHub), Wget + FTS + dropped files (orangecore.net), timeline and missing logs</td></tr>
             <tr><td><b>Drop CSV files</b></td><td>anything else - CAMPBELLSCI*.csv (BGAN + other agencies), FIRES exports, master.csv ... (no fetch)</td></tr>
           </table>
         </details>
@@ -249,7 +249,7 @@
         <div class="gl">Or drop CSV files <span style="text-transform:none;font-weight:400;letter-spacing:0">- master.csv, Goesdata-*.csv, wget_data, fts or the daily files; same rules, no fetch</span></div>
         <div id="drop">
           <b>Drop CSV files here</b> or click to choose
-          <div class="hint" style="margin-top:4px">Files add up - drop more at any time. A file with the same name replaces the old one. Checked together with the IP logger data (GitHub) and the Wget data - where two have the same station + hour, the logger value is kept. Number of days is not applied to dropped files; stations to remove is.</div>
+          <div class="hint" style="margin-top:4px">Files add up and are <b>kept on the server</b> for every computer (62 days) - the same name can be dropped again (each upload is kept with its time; the newest wins on the same station + hour). Delete files in the source table. Checked together with the IP logger data (GitHub) and the Wget data - where two have the same station + hour, the logger value is kept. Number of days is not applied to dropped files; stations to remove is.</div>
           <input type="file" id="dropFile" accept=".csv,.txt" multiple class="hidden">
         </div>
         <div class="filebar">
@@ -257,7 +257,7 @@
         </div>
         <div class="wgetprog hidden" id="dropProg"><progress id="dropBar" max="100" value="0"></progress><span id="dropTxt"></span></div>
         <div class="filebar" style="margin-top:4px">
-          <button class="btn danger" id="dropClear" disabled>Clear dropped files</button>
+          <button class="btn danger" id="dropClear" disabled title="Delete every dropped file from the server (all computers)">Delete all dropped files</button>
         </div>
       </div>
       </div>
@@ -636,7 +636,7 @@ function process(texts, status, excludeSet) {
   for (const item of texts) {
     let text = typeof item === "string" ? item : item.text;
     if (typeof item === "object" && isFiresExport(text)) { text = firesToMaster(text); firesFiles.add(item.name.toLowerCase()); }
-    const src = { name: typeof item === "string" ? "data" : item.name, kind: (typeof item === "object" && item.kind) || "dropped", text, rows: 0, stns: new Set(), withData: new Set(), first: Infinity, last: -Infinity };
+    const src = { name: typeof item === "string" ? "data" : item.name, kind: (typeof item === "object" && item.kind) || "dropped", id: item.id, uploaded_at: item.uploaded_at, text, rows: 0, stns: new Set(), withData: new Set(), first: Infinity, last: -Infinity };
     srcStats.push(src);
     for (const ln of text.split(/\r?\n/)) {
       if (!ln.trim()) continue;
@@ -1092,12 +1092,15 @@ function drawSources() {
   if (fl.length) parts.push(`dropped files ${cnt(fl)} stations`);
   const both = gh.length && dr.length ? ` - ${[...ghStns].filter(x => drStns.has(x)).length} stations in both` : "";
   $("srcLine").innerHTML = `<b>${D.has.size} stations with data in total</b> - ${parts.join(" + ")}${both}` +
-    `<table class="dt" style="margin-top:6px;width:auto"><tr><th class="l">Source</th><th class="l">File</th><th>Stations with data</th><th>Stations</th><th>Rows</th><th class="l">Covers</th></tr>` +
-    R.srcStats.map(s => `<tr><td class="l">${s.kind === "github" ? "GitHub" : s.kind === "wget" ? "Wget (server)" : s.kind === "fts" ? "FTS (server)" : "Dropped"}</td><td class="l"><a href="#" class="srcdl" data-i="${R.srcStats.indexOf(s)}" title="Download this file exactly as it was loaded (no corrections)">${esc(s.name)}</a></td><td>${s.withData.size}</td><td>${s.stns.size}</td><td>${s.rows.toLocaleString()}</td><td class="l">${rng(s)}</td></tr>`).join("") + `</table>`;
+    `<table class="dt" style="margin-top:6px;width:auto"><tr><th class="l">Source</th><th class="l">File</th><th>Stations with data</th><th>Stations</th><th>Rows</th><th class="l">Covers</th><th></th></tr>` +
+    R.srcStats.map(s => `<tr><td class="l">${s.kind === "github" ? "GitHub" : s.kind === "wget" ? "Wget (server)" : s.kind === "fts" ? "FTS (server)" : "Dropped"}</td><td class="l"><a href="#" class="srcdl" data-i="${R.srcStats.indexOf(s)}" title="Download this file exactly as it was loaded (no corrections)">${esc(s.name)}</a>${s.uploaded_at ? ` <span class="c-mute" style="font-size:11px">uploaded ${esc(s.uploaded_at)}</span>` : ""}</td><td>${s.withData.size}</td><td>${s.stns.size}</td><td>${s.rows.toLocaleString()}</td><td class="l">${rng(s)}</td>` +
+      `<td>${s.kind === "dropped" && s.id ? `<button class="btn danger srcdel" data-id="${esc(s.id)}" style="padding:1px 8px;font-size:12px" title="Delete this file from the server (all computers)">Delete</button>` : ""}</td></tr>`).join("") + `</table>`;
 }
 
 // click a file name in the source table: download that file as loaded
 $("srcLine").addEventListener("click", e => {
+  const del = e.target.closest ? e.target.closest(".srcdel") : null;
+  if (del) { e.preventDefault(); deleteDrop(del.getAttribute("data-id")); return; }
   const a = e.target.closest ? e.target.closest("a.srcdl") : null;
   if (!a || !R) return;
   e.preventDefault();
@@ -1451,7 +1454,17 @@ function dataCount() {
 }
 
 /* ---------- dropped files ---------- */
-let dropped = [];          // [{ name, text }]
+let dropped = [];          // [{ id, name, text, uploaded_at, local }] - kept on the server by drop_store.php (shared by all computers)
+const DROP_PHP = "drop_store.php";
+async function loadDropsSaved() {
+  try {
+    const r = await fetch(`${DROP_PHP}?action=all`, { cache: "no-store" });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const j = await r.json();
+    dropped = (j.files || []).map(f => ({ id: f.id, name: f.name, text: f.text, uploaded_at: f.uploaded_at })).concat(dropped.filter(f => f.local));
+  } catch (e) { /* no drop_store.php: keep what this page has */ }
+  showDropInfo();
+}
 let lastSource = "github"; // what Re-process uses: "github" or "drop"
 const dropEl = $("drop");
 dropEl.addEventListener("click", () => $("dropFile").click());
@@ -1470,32 +1483,54 @@ const kb = n => n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Ma
 async function addFiles(files) {
   files = [...files];
   if (!files.length) return;
-  const t0 = Date.now();
+  const t0 = Date.now(), newIds = new Set();
   try {
     for (let k = 0; k < files.length; k++) {
       const f = files[k];
       dropProg(k / files.length * 40, `Reading file ${k + 1} of ${files.length}: <b>${esc(f.name)}</b> (${kb(f.size || 0)}) ...`);
       await nextPaint();
       const text = await f.text();
-      const i = dropped.findIndex(o => o.name === f.name);
-      if (i >= 0) dropped[i] = { name: f.name, text }; else dropped.push({ name: f.name, text });
+      // keep it on the server so every computer loads it; the same name can be uploaded many times (each kept with its time)
+      dropProg(k / files.length * 40 + 20 / files.length, `Saving <b>${esc(f.name)}</b> on the server (shared by all computers) ...`);
+      let rec = null;
+      try {
+        const r = await fetch(`${DROP_PHP}?action=save&name=${encodeURIComponent(f.name)}`, { method: "POST", body: text, headers: { "Content-Type": "text/plain" } });
+        const j = await r.json(); if (!r.ok) throw new Error(j.message || "HTTP " + r.status);
+        rec = { id: j.file.id, name: f.name, text, uploaded_at: j.file.uploaded_at };
+      } catch (e) { rec = { id: "local-" + Date.now() + "-" + k, name: f.name, text, uploaded_at: "", local: true, err: e.message }; }
+      dropped.push(rec); newIds.add(rec.id);
     }
     $("dropFile").value = "";
     showDropInfo();
     await processDropped(true);
-    const names = new Set(files.map(f => f.name)), mine = R ? R.srcStats.filter(x => names.has(x.name)) : [];
+    const mine = R ? R.srcStats.filter(x => newIds.has(x.id)) : [], notSaved = dropped.filter(x => newIds.has(x.id) && x.local);
     const rows = mine.reduce((a, x) => a + x.rows, 0), st = new Set(); mine.forEach(x => x.withData.forEach(y => st.add(y)));
     const empty = mine.filter(x => !x.rows).map(x => x.name);
     dropProg(100, `<b>Done</b> in ${((Date.now() - t0) / 1000).toFixed(1)} s - ${files.length} file(s) read: ${rows.toLocaleString()} rows, ${st.size} stations with data` +
       (empty.length ? ` - <span class="c-red">no rows read from ${esc(empty.join(", "))} (format not recognised?)</span>` : "") +
-      ` - checked together with ${R && R.srcStats.some(x => x.kind === "github") ? "the GitHub logger data" : "no GitHub data"}${wgetSrv ? " and Wget" : ""}.`, empty.length ? "fail" : "ok");
+      ` - checked together with ${R && R.srcStats.some(x => x.kind === "github") ? "the GitHub logger data" : "no GitHub data"}${wgetSrv ? " and Wget" : ""}${ftsSrv ? " and FTS" : ""}.` +
+      (notSaved.length ? ` <span class="c-red">Not saved on the server (${esc(notSaved[0].err || "")}) - only on this computer until the page is closed. Is drop_store.php uploaded?</span>` : " Saved on the server for all computers."),
+      empty.length || notSaved.length ? "fail" : "ok");
   } catch (e) {
     dropProg(100, `<b>Failed:</b> ${esc(e.message)}`, "fail");
   }
 }
 function showDropInfo() {
   $("dropClear").disabled = !dropped.length;
-  $("dropInfo").innerHTML = dropped.length ? `<b>${dropped.length} file(s):</b> ` + dropped.map(f => esc(f.name)).join(", ") : "No files dropped.";
+  const loc = dropped.filter(f => f.local).length;
+  $("dropInfo").innerHTML = dropped.length ? `<b>${dropped.length} file(s) kept on the server:</b> ` + dropped.map(f => esc(f.name) + (f.uploaded_at ? ` <span class="c-mute">(${esc(f.uploaded_at.slice(5))})</span>` : "") + (f.local ? ' <span class="c-red">(this computer only - not saved)</span>' : "")).join(", ") +
+    ` <span class="c-mute">- delete single files in the source table</span>` : "No files dropped.";
+}
+// delete one dropped file (server + page), then check again
+async function deleteDrop(id) {
+  const f = dropped.find(x => x.id === id); if (!f) return;
+  if (!confirm(`Delete ${f.name}${f.uploaded_at ? " (uploaded " + f.uploaded_at + ")" : ""} from the server?\nIt is removed for all computers.`)) return;
+  if (!f.local) {
+    try { const r = await fetch(`${DROP_PHP}?action=delete&id=${encodeURIComponent(id)}`, { method: "POST" }); if (!r.ok && r.status !== 404) throw new Error("HTTP " + r.status); }
+    catch (e) { alert("Could not delete on the server: " + e.message); return; }
+  }
+  dropped = dropped.filter(x => x.id !== id); showDropInfo();
+  if (dropped.length) await processDropped(); else { lastSource = "github"; await loadAndProcess(); }
 }
 $("clearAllBtn").addEventListener("click", () => {
   if (busy) return;
@@ -1508,14 +1543,15 @@ $("clearAllBtn").addEventListener("click", () => {
   $("exportBtn").disabled = $("exportTodayBtn").disabled = $("exportRawBtn").disabled = true;
   showFailed();
 });
-$("dropClear").addEventListener("click", () => {
+$("dropClear").addEventListener("click", async () => {
+  if (!confirm(`Delete all ${dropped.length} dropped file(s) from the server?\nThey are removed for all computers.`)) return;
+  try { await fetch(`${DROP_PHP}?action=delete_all`, { method: "POST" }); } catch (e) {}
   dropped = []; showDropInfo(); $("dropProg").classList.add("hidden"); dropEl.classList.remove("busy", "done");
-  if (lastSource !== "github") { R = null; $("out").classList.add("hidden"); $("exportBtn").disabled = $("exportTodayBtn").disabled = $("exportRawBtn").disabled = true; }
-  lastSource = "github";
+  lastSource = "github"; await loadAndProcess();
 });
 async function processDropped(withProgress) {
   const ex = new Set($("exclude").value.split(/[\s,;]+/).map(s => s.trim().toUpperCase()).filter(Boolean));
-  let texts = wgetTexts().concat(dropped.map(f => ({ name: f.name, text: f.text, kind: "dropped" }))), status = { stations: {} };
+  let texts = wgetTexts().concat(dropped.map(f => ({ name: f.name, text: f.text, kind: "dropped", id: f.id, uploaded_at: f.uploaded_at }))), status = { stations: {} };
   {                                     // dropped files are always checked together with the saved GitHub (IP logger) data
     try {
       if (withProgress) { dropProg(45, "Loading the saved GitHub logger data to check together ..."); await nextPaint(); }
@@ -1654,7 +1690,7 @@ async function loadAllSaved() {
   if (busy) return;
   const b = $("ghBtn"), t0 = Date.now(); b.disabled = true; b.textContent = "Loading all saved data ...";
   try {
-    await Promise.all([loadWgetSaved(), loadFtsSaved(), avLoad(), msLoadLog()]);   // orangecore.net
+    await Promise.all([loadWgetSaved(), loadFtsSaved(), loadDropsSaved(), avLoad(), msLoadLog()]);   // orangecore.net
     if (dropped.length) await processDropped(); else await go(false, true);         // GitHub logger data + check
     msRender(msLast ? msLast.date : msLatest());
     $("howHint").innerHTML = `<span class="c-grn">Loaded all saved data in ${((Date.now() - t0) / 1000).toFixed(1)} s</span> - IP logger data (GitHub), Wget and FTS (server), timeline and missing-stations logs${dropped.length ? ", plus " + dropped.length + " dropped file(s)" : ""}.`;
@@ -1665,7 +1701,7 @@ $("ghBtn").addEventListener("click", loadAllSaved);
 $("retryBtn").addEventListener("click", () => { const f = failedIds(); if (f.length) go(true, false, false, f); });
 $("bganBtn").addEventListener("click", () => { if (!BGAN_DISABLED && inBganWindow()) go(true, false, true); });
 // open the page with the last saved station IP data already loaded
-setTimeout(async () => { await Promise.all([loadWgetSaved(), loadFtsSaved(), avLoad()]); go(false, true); }, 300);
+setTimeout(async () => { await Promise.all([loadWgetSaved(), loadFtsSaved(), loadDropsSaved(), avLoad()]); if (dropped.length) processDropped(); else go(false, true); }, 300);
 
 /* ---------- Wget = ACIS hourly FIRES files, downloaded and KEPT on the server by acis_fetch.php ---------- */
 const WGET_PHP = "acis_fetch.php";

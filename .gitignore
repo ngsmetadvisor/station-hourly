@@ -6,3 +6,4 @@ acis_cache/
 wget_data/
 avail_log.json
 fts_data/
+drop_store/

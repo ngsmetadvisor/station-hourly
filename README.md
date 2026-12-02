@@ -72,3 +72,8 @@ loaded-now hours in solid green and seen-before hours in light green.
 Put `fts_fetch.php` next to the page. **Fetch FTS** (and FETCH ALL) downloads
 https://abwildfire.elements360.aem.eco/public/output/Ftsfile.csv on the server and keeps it in `fts_data/`
 (latest + one copy per day, 62 days). Opening the page loads the kept copy. Test: `fts_fetch.php?test=1`.
+
+## Dropped files kept on the server - drop_store.php
+Put `drop_store.php` next to the page. Every CSV dropped on the page is saved in `drop_store/` (62 days) and loaded
+on every computer. The same name can be uploaded many times (each kept with its upload time; newest wins on the
+same station + hour). Delete single files with the Delete button in the source table, or all with "Delete all dropped files".
