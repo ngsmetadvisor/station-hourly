@@ -278,6 +278,7 @@
       <label class="f" style="flex:1;min-width:320px">Campbell Sci stations from other agencies (e.g. in CAMPBELLSCI_MXMN.csv) - edit the list
         <input type="text" id="campList" style="width:100%" placeholder="e.g. AB1 AB2 ... - empty = the pill is green as soon as any station is in">
       </label>
+      <button class="btn" id="campReset" title="Put the list back to the default">Reset list</button>
     </div>
     <div class="hint" style="margin-top:4px">CAMPBELLSCI*.csv files: stations in the BGAN list count as <b>BGAN</b>, all others as <b>Campbell (other)</b>.
       A pill is <b class="c-grn">green</b> when every station in its list has data, <b class="c-amb">yellow</b> when only some do.</div>
@@ -476,7 +477,9 @@ function tick() {
 tick(); setInterval(tick, 1000);
 setInterval(() => { try { drawPills(); } catch (e) {} }, 60000);
 $("bganReset").addEventListener("click", () => { $("bgan").value = DEFAULT_BGAN; store.set("stationHourlyBgan", DEFAULT_BGAN); });
-$("campList").value = store.get("stationHourlyCampbell", "");
+const DEFAULT_CAMPBELL = "AOA ASA DLA EUA HZA HOA JCA PEA RCA TCA XSA";     // other agencies' Campbell Sci stations
+$("campList").value = store.get("stationHourlyCampbell", DEFAULT_CAMPBELL) || DEFAULT_CAMPBELL;
+$("campReset").addEventListener("click", () => { $("campList").value = DEFAULT_CAMPBELL; store.set("stationHourlyCampbell", DEFAULT_CAMPBELL); drawPills(); });
 $("campList").addEventListener("change", () => { $("campList").value = [...campSet()].join(" "); store.set("stationHourlyCampbell", $("campList").value); drawPills(); });
 function campSet() { return new Set($("campList").value.split(/[\s,;]+/).map(x => x.trim().toUpperCase()).filter(Boolean)); }
 function bganSet() { return new Set($("bgan").value.split(/[\s,;]+/).map(x => x.trim().toUpperCase()).filter(Boolean)); }
