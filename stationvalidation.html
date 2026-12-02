@@ -1179,7 +1179,7 @@ function drawReport() {
     const lines = [];
     for (const src of SOURCES) {
       const ids = [...(bySrc[src.key] || [])].sort();
-      lines.push(`<span id="bysrc-${src.key}">` + span(ids.length ? "c-grn" : "c-mute", `${src.label.padEnd(20)} ${String(ids.length).padStart(3)} stations` +
+      lines.push(`<span id="bysrc-${src.key}">` + span(ids.length ? "c-grn" : "c-mute", `${src.label.padEnd(20)} ${String(ids.length).padStart(3)} stations` + (expectedFor(src.key)?.size ? ` of ${expectedFor(src.key).size} expected` : "") +
         (files[src.key] ? `   from: ${[...files[src.key]].map(n => n === "ftsfile_server.csv" ? "Fetch FTS (server)" : n).join(", ")}` : src.key === "ip" || src.key === "bgan" ? (ids.length ? "   from: GitHub workflow (logger IP)" : "") : "")) + "</span>");
       if (ids.length) lines.push(...wrap(ids).map(l => esc(l)));
     }
@@ -1188,7 +1188,24 @@ function drawReport() {
       lines.push("", span("c-amb", `In more than one source: ${multi.length} stations (where both have the same hour, the logger value is kept)`));
       lines.push(...multi.map(([id, v]) => esc(`    ${id.padEnd(6)} ${[...v].map(k => SOURCES.find(x => x.key === k)?.label || k).join(" + ")}`)));
     }
-    if (D.listed && D.missing.length) lines.push("", `<span id="bysrc-none">` + span("c-red", `In no source: ${D.missing.length} stations`) + "</span>", ...wrap(D.missing).map(l => span("c-red", l)));
+    // stations with no data yet, grouped by the source that should deliver them
+    const haveAny = new Set(stnSrc.keys());
+    const noData = new Set([...(D.listed ? D.missing : [])].map(x => x.toUpperCase()));
+    for (const src of SOURCES) { const L = expectedFor(src.key); if (L) L.forEach(id => { if (!haveAny.has(id)) noData.add(id); }); }
+    if (noData.size) {
+      lines.push("", `<span id="bysrc-none">` + span("c-red", `WAITING FOR DATA: ${noData.size} stations - by the source that should deliver them`) + "</span>");
+      const placed = new Set();
+      for (const src of SOURCES) {
+        const L = expectedFor(src.key); if (!L) continue;
+        const ids = [...L].filter(id => noData.has(id) && !placed.has(id)).sort();
+        if (!ids.length) continue;
+        ids.forEach(id => placed.add(id));
+        const why = src.key === "ip" ? "  (logger did not answer / no data saved - see LOGGERS NOT ANSWERING)" : src.key === "bgan" ? "  (BGAN - from CAMPBELLSCI*.csv; Fetch BGAN is off)" : src.key === "campbell" ? "  (other agency - from CAMPBELLSCI*.csv)" : "";
+        lines.push(span("c-amb", `  ${src.label.padEnd(18)} ${String(ids.length).padStart(3)} waiting${why}`), ...wrap(ids).map(l => span("c-red", l)));
+      }
+      const rest = [...noData].filter(id => !placed.has(id)).sort();
+      if (rest.length) lines.push(span("c-mute", `  ${"Not in any source list".padEnd(18)} ${String(rest.length).padStart(3)}  (in the station list, but no fetch or file is expected to carry them)`), ...wrap(rest).map(l => span("c-mute", l)));
+    }
     h += sec(`STATIONS BY SOURCE: ${Object.entries(bySrc).map(([k, v]) => (SOURCES.find(x => x.key === k)?.label || k) + " " + v.size).join(", ") || "none"}`, "", lines, true,
       "Which fetch each station's data came from in the data loaded now. IP = Campbell Sci loggers read by the GitHub workflow; BGAN = stations in the BGAN list; Wget = ACIS (Fetch Wget or a wget_data file); FTS = fts*.csv; Campbell (other) = any other dropped CSV.");
   }
