@@ -645,7 +645,7 @@ function firesToMaster(text) {
 }
 
 // station IDs: cut everything from the first "-" (agency / network suffix: -C, -G, -HI, -BL, -A, -ER ...)
-// no real station ID contains "-" (checked against SfcMap stations.csv and stationIP.csv)
+// no real station ID contains "-" (checked against stations.csv and stationIP.csv)
 function cleanId(id) { return String(id).trim().replace(/-.*$/, ""); }
 
 function process(texts, status, excludeSet) {
@@ -1152,7 +1152,7 @@ function drawCards() {
     `A logger that did not answer keeps its data from earlier fetches - so "stations with data" can be higher than this number.`;
   const tipData = D.listed ? `${D.withData.length} of the ${D.listed.length} stations in the ${D.ref} have at least one real (not interpolated) value in the data loaded now.\n` +
     (D.ref === "stationIP.csv" ? `Only logger data is loaded, so the list is stationIP.csv (${ipN} loggers).` :
-      `Wget or dropped files are loaded, so the list is SfcMap stations.csv + stationIP.csv (all stations).`) +
+      `Wget or dropped files are loaded, so the list is stations.csv + stationIP.csv (all stations).`) +
     `\n${D.missing.length} have no data` + (D.extra.length ? `; ${D.extra.length} stations with data are not in the list (${D.extra.slice(0, 12).join(", ")}${D.extra.length > 12 ? " ..." : ""})` : "") + "." : "";
   $("cards").innerHTML =
     (called.length ? card(answered === called.length ? "ok" : "am", `${answered} / ${called.length}`, "loggers answered (last fetch)", "LOGGERS NOT ANSWERING", tipLog)
@@ -1422,9 +1422,9 @@ $("exportTodayBtn").addEventListener("click", () => {
 
 /* ---------- station list (stationIP.csv) for the "stations with data" counter ---------- */
 // fetched data is compared with stationIP.csv (the loggers that are called);
-// dropped files (e.g. ACIS master.csv) with the full SfcMap stations.csv list plus stationIP.csv
+// dropped files (e.g. ACIS master.csv) with the full stations.csv list plus stationIP.csv
 const STATION_LIST_URL = "https://raw.githubusercontent.com/ngsmetadvisor/chnwxproduct/refs/heads/main/stationIP.csv";
-const ALL_LIST_URL     = "https://raw.githubusercontent.com/ngsmetadvisor/SfcMap/refs/heads/main/stations.csv";
+const ALL_LIST_URL     = "https://raw.githubusercontent.com/ngsmetadvisor/chnwxproduct/refs/heads/main/stations.csv";   // the one central station list
 let ipList = null, allList = null;     // Map ID -> name
 function loadList(url, idCol, nameCol, done) {
   fetch(url, { cache: "no-store" }).then(r => r.ok ? r.text() : Promise.reject(new Error("HTTP " + r.status))).then(text => {
@@ -1437,7 +1437,7 @@ function loadList(url, idCol, nameCol, done) {
   }).catch(() => {});
 }
 loadList(STATION_LIST_URL, "Stn. ID", "Station Name", m => { ipList = m; });
-// full rows for the station map: coordinates (SfcMap stations.csv) and IP / telemetry (stationIP.csv)
+// full rows for the station map: coordinates (stations.csv) and IP / telemetry (stationIP.csv)
 let stnGeo = new Map(), stnIP = new Map();
 function loadRows(url, done) { fetch(url, { cache: "no-store" }).then(r => r.ok ? r.text() : Promise.reject()).then(t => { const rows = parseCsv(t), hd = (rows[0] || []).map(h => h.trim().replace(/^\uFEFF/, "")); done(rows.slice(1).map(r => Object.fromEntries(hd.map((h, i) => [h, (r[i] || "").trim()])))); }).catch(() => {}); }
 loadRows(ALL_LIST_URL, rows => rows.forEach(r => { const id = cleanId(r.StationID || "").toUpperCase(); if (id) stnGeo.set(id, { lat: +r.Lat, lon: +r.Long, name: r.StationName, type: r.Type, elev: r.Elevation }); }));
@@ -1454,7 +1454,7 @@ function refList() {
   if (lastSource !== "github" || (R && R.srcStats && R.srcStats.some(x => x.kind !== "github"))) {
     if (!allList && !ipList) return null;
     const m = new Map(allList || []); if (ipList) for (const [k, v] of ipList) if (!m.has(k)) m.set(k, v);
-    return { map: m, name: ipList && allList ? "station list" : allList ? "SfcMap stations.csv" : "stationIP.csv" };
+    return { map: m, name: ipList && allList ? "station list" : allList ? "stations.csv" : "stationIP.csv" };
   }
   return ipList ? { map: ipList, name: "stationIP.csv" } : null;
 }
@@ -2184,7 +2184,7 @@ function draw() {
   for (const s of D.sources.concat([{ key: "" }])) { const e = document.getElementById("cs_" + s.key); if (e) e.textContent = cs[s.key] || 0; }
   document.getElementById("nshow").textContent = "(" + shown.length + ")";
   document.getElementById("list").innerHTML = shown.map(s => '<div data-id="' + s.id + '"><span style="color:' + (status(s) === "ok" ? "#1f9d55" : status(s) === "miss" ? "#d33a2f" : "#999") + '">&#9679;</span> ' + esc(s.id.padEnd(5)) + " " + esc(s.srcLabel) + "</div>").join("");
-  document.getElementById("nopos").textContent = nopos.length ? "No coordinates (not in SfcMap stations.csv): " + nopos.join(", ") : "";
+  document.getElementById("nopos").textContent = nopos.length ? "No coordinates (not in stations.csv): " + nopos.join(", ") : "";
   if (!window.__fitted && Object.keys(marks).length) { map.fitBounds(L.featureGroup(Object.values(marks)).getBounds().pad(0.05)); window.__fitted = true; }
 }
 // labels under the dot, from the toggles (saved in this browser)
