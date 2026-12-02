@@ -148,6 +148,16 @@
   .spill.part { background: #fef3c7; color: #92400e; border-color: #fcd34d; }
   .spill.part .dot { background: #f59e0b; box-shadow: 0 0 6px #f59e0b; }
   .spill small { font-weight: 400; opacity: .8; }
+  .totalbig { display: block !important; width: 100%; box-sizing: border-box; margin-top: 10px; padding: 12px 16px !important; border-radius: 12px !important;
+              background: #fff !important; color: var(--ink) !important; border: 2px solid #14532d !important; cursor: pointer; }
+  .totalbig .tnum { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+  .totalbig .tbig { font-size: 40px; font-weight: 800; color: #14532d; line-height: 1; }
+  .totalbig .tof { font-size: 24px; font-weight: 700; color: var(--mute); }
+  .totalbig .tlab { font-size: 15px; color: var(--mute); margin-left: 6px; } .totalbig .tlab b { color: #14532d; font-size: 18px; }
+  .totalbig .tbar { display: flex; height: 22px; background: #e5e7eb; border-radius: 6px; overflow: hidden; margin-top: 10px; }
+  .totalbig .tseg { height: 100%; border-right: 1px solid rgba(255,255,255,.6); }
+  .totalbig .tleg { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 8px; font-size: 13px; }
+  .totalbig .tleg i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
   .spill.total { background: #1d2330; color: #fff; border-color: #1d2330; }
   .spill.total.on { background: #14532d; color: #fff; border-color: #14532d; }
   .toprow { display: flex; gap: 16px; align-items: stretch; flex-wrap: wrap; }
@@ -1793,8 +1803,25 @@ function drawPills() {
       }
       return `<span class="spill jump ${cls}" data-src="${s.key}" title="${esc(tip)} - click to see its stations"><span class="dot"></span>${esc(s.label)}${extra}</span>`;
     }).join("") +
-    `<span class="spill jump total ${any.size ? "on" : ""}" data-src="total" title="Click to see the stations by source. Stations with data at ${hh}:00 from any source, each station counted once${listN ? " - out of the " + listN + " in the station list" : ""}"><span class="dot"></span>Total <small>${any.size}${listN ? " / " + listN : ""} stn</small></span>` +
-    (hh === "06" ? `<span>(switches to 12:00 at noon)</span>` : "");
+    (hh === "06" && pillMode === "auto" ? `<span>(switches to 12:00 at noon)</span>` : "") + totalBlock(any, got, listN, hh);
+}
+// big TOTAL with a stacked bar: each station counted once, coloured by the first source (in pill order) that has it
+const SRC_COLOR = { ip: "#2563eb", bgan: "#d97706", wget: "#0d9488", fts: "#7c3aed", campbell: "#db2777", fires: "#ea580c" };
+function totalBlock(any, got, listN, hh) {
+  const done = new Set(), parts = [];
+  for (const s of SOURCES) {
+    const ids = [...got[s.key]].filter(id => !done.has(id)); ids.forEach(id => done.add(id));
+    if (ids.length) parts.push({ key: s.key, label: s.label, n: ids.length, ids });
+  }
+  const tot = done.size, den = Math.max(listN || 0, tot) || 1, pct = Math.round(tot / den * 100);
+  const seg = parts.map(p => `<div class="tseg" style="width:${(p.n / den * 100).toFixed(2)}%;background:${SRC_COLOR[p.key] || "#64748b"}" title="${esc(p.label)}: ${p.n} stations (counted here only if no source before it has them)"></div>`).join("");
+  const leg = parts.map(p => `<span><i style="background:${SRC_COLOR[p.key] || "#64748b"}"></i>${esc(p.label)} <b>${p.n}</b></span>`).join("") +
+    (listN && listN > tot ? `<span><i style="background:#e5e7eb;outline:1px solid #cbd5e1"></i>no data <b>${listN - tot}</b></span>` : "");
+  return `<div class="totalbig jump spill" data-src="total" title="Click to see the stations by source. Stations with data at ${hh}:00 GMT-6 from any source, each counted once${listN ? ", out of the " + listN + " in the station list" : ""}.">
+    <div class="tnum"><span class="tbig ${tot ? "" : "c-mute"}">${tot}</span>${listN ? `<span class="tof"> / ${listN}</span>` : ""} <span class="tlab">stations with data at ${hh}:00 GMT-6${listN ? ` &nbsp;<b>${pct}%</b>` : ""}</span></div>
+    <div class="tbar">${seg}</div>
+    <div class="tleg">${leg}</div>
+  </div>`;
 }
 
 /* ======================= DAILY MISSING / BROKEN STATIONS ======================= */
