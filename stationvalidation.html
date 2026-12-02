@@ -176,22 +176,22 @@
       <div class="grp grp-fetch">
         <div class="gl">1. Fetch from the stations</div>
         <div class="controls" style="margin-bottom:8px">
-          <button class="btn fetchall" id="fetchAllBtn" title="One click: GO (IP loggers through the GitHub workflow), Fetch Wget (ACIS) and Fetch FTS (Elements 360) at the same time, then one check of everything. Uses the Number of days boxes below. BGAN is skipped (turned off).">FETCH ALL: stations + Wget + FTS</button>
+          <button class="btn fetchall" id="fetchAllBtn" title="One click: Fetch Campbell Sci cellular (IP loggers through the GitHub workflow), Fetch Wget (ACIS) and Fetch FTS (Elements 360) at the same time, then one check of everything. Uses the Number of days boxes below. BGAN is skipped (turned off).">FETCH ALL: stations + Wget + FTS</button>
           <span class="hint" id="fetchAllHint" style="margin:0"></span>
         </div>
         <div class="controls">
+          <button class="btn primary" id="goBtn" title="Read the Hourly table of every Campbell Sci cellular logger in stationIP.csv by IP, through the GitHub workflow, then check everything">Fetch Campbell Sci cellular</button>
+          <button class="btn" id="retryBtn" disabled title="Call again only the loggers that failed in the last fetch (BGAN stations excluded - use Fetch BGAN for those)">Retry failed</button>
           <label class="f">Number of days (1 = today only)
             <input type="number" id="days" value="3" min="1" max="60">
           </label>
-          <button class="btn primary" id="goBtn">GO: Fetch from stations + process</button>
-          <button class="btn" id="retryBtn" disabled title="Call again only the loggers that failed in the last fetch (BGAN stations excluded - use Fetch BGAN for those)">Retry failed</button>
           <button class="btn bganbtn" id="bganBtn" disabled title="Fetch only the BGAN stations. Only allowed at :05, :20, :35 and :50 past the hour (2 minutes each)">Fetch BGAN</button>
         </div>
         <div class="controls" style="margin-top:8px">
+          <button class="btn wgetbtn" id="wgetBtn" title="Download the ACIS hourly FIRES files (same as the .bat) through acis_fetch.php on orangecore.net. The files are kept on the server: finished days are never downloaded again, today is downloaded again after 5 minutes. Opening the page loads the kept files without calling ACIS">Fetch Wget</button>
           <label class="f" title="Set automatically when the page opens: 4 on Monday before 12:00 (covers the weekend), otherwise 1. You can change it before fetching.">Wget: number of days (auto: Mon morning 4, else 1)
             <input type="number" id="wgetDays" value="1" min="1" max="62">
           </label>
-          <button class="btn wgetbtn" id="wgetBtn" title="Download the ACIS hourly FIRES files (same as the .bat) through acis_fetch.php on orangecore.net. The files are kept on the server: finished days are never downloaded again, today is downloaded again after 5 minutes. Opening the page loads the kept files without calling ACIS">Fetch Wget</button>
         </div>
         <div class="wgetprog hidden" id="wgetProg"><progress id="wgetBar" max="100" value="0"></progress><span id="wgetTxt"></span></div>
         <div class="controls" style="margin-top:8px">
@@ -201,8 +201,8 @@
         <details class="whatfetch">
           <summary>What each button fetches</summary>
           <table>
-            <tr><td><b>FETCH ALL</b></td><td>GO + Fetch Wget + Fetch FTS together, then one check of everything (BGAN skipped)</td></tr>
-            <tr><td><b>GO</b></td><td><b>IP loggers</b> - the Campbell Sci stations in stationIP.csv, read by IP through the GitHub workflow (Hourly table, Number of days) - pill <i>IP (Campbell Sci)</i></td></tr>
+            <tr><td><b>FETCH ALL</b></td><td>Fetch Campbell Sci cellular + Fetch Wget + Fetch FTS together, then one check of everything (BGAN skipped)</td></tr>
+            <tr><td><b>Fetch Campbell Sci cellular</b></td><td><b>IP loggers</b> - the Campbell Sci stations in stationIP.csv, read by IP through the GitHub workflow (Hourly table, Number of days) - pill <i>IP (Campbell Sci)</i></td></tr>
             <tr><td><b>Retry failed</b></td><td>only the IP loggers that did not answer in the last fetch</td></tr>
             <tr><td><b>Fetch BGAN</b></td><td><i>off</i> - BGAN satellite stations do not answer GitHub; get them from CAMPBELLSCI*.csv - pill <i>BGAN</i></td></tr>
             <tr><td><b>Fetch Wget</b></td><td><b>ACIS</b> hourly FIRES files (same as the .bat; ECCC / Alberta Agriculture stations) through acis_fetch.php, kept on orangecore.net (Wget days) - pill <i>Wget</i></td></tr>
@@ -309,7 +309,7 @@
       <span><span class="swc" style="background:var(--part)"></span>Some values still missing</span>
       <span><span class="swc" style="background:rgba(211,58,47,.3)"></span>No values</span>
       <span><span class="swc" style="background:rgba(154,163,178,.45)"></span>BGAN - not called</span>
-      <span><span class="swc" style="background:#eef0f3;outline:1px dashed #9aa3b2"></span>Not fetched yet (after the last fetch) - press GO</span>
+      <span><span class="swc" style="background:#eef0f3;outline:1px dashed #9aa3b2"></span>Not fetched yet (after the last fetch) - press Fetch Campbell Sci cellular</span>
       <span><span class="swc" style="background:#fff;outline:1px solid #9aa3b2"></span>Hour in progress (not recorded yet)</span>
       <span><span class="swc" style="background:var(--no)"></span>Zero record (T, RH, wind all 0) - broken station, row removed</span>
       <span>* = BGAN station</span>
@@ -477,7 +477,7 @@ function showRange() {
     `   + ${lbl(extra)} also loaded, so the first 06:00 row gets its full 07-06 window`;
 }
 $("days").addEventListener("input", showRange); showRange();
-$("howHint").innerHTML = `GO starts the <b>Station hourly tables</b> workflow on GitHub (it calls every logger), waits for it, then loads and checks the data. ` +
+$("howHint").innerHTML = `<b>Fetch Campbell Sci cellular</b> starts the <b>Station hourly tables</b> workflow on GitHub (it calls every logger), waits for it, then loads and checks the data. ` +
   `The GitHub token is kept on this server in <code>trigger_config.php</code> and added by <code>${TOKEN_PHP}</code>, so none is needed here.`;
 
 /* ---------- workflow ---------- */
@@ -919,7 +919,7 @@ function drawTimeline() {
   const nfH = live ? Math.max(0, Math.round((doneH - R.tMax) / H)) : 0;
   $("availCount").innerHTML = live
     ? `Now ${fmtT(lgNow).slice(0, 11)}${pad2(new Date(lgNow).getUTCHours())}:${pad2(new Date(lgNow).getUTCMinutes())} (GMT-6) - recording ${fmtT(nowRec).slice(11)} &nbsp;|&nbsp; latest data ${fmtT(R.tMax)}: ${counts[lastDataI]} of ${nS} stations` +
-      (nfH > 0 ? ` &nbsp;|&nbsp; <b class="c-amb">${nfH} h not fetched yet - press GO</b>` : ` &nbsp;|&nbsp; <span class="c-grn">up to date</span>`)
+      (nfH > 0 ? ` &nbsp;|&nbsp; <b class="c-amb">${nfH} h not fetched yet - press Fetch Campbell Sci cellular</b>` : ` &nbsp;|&nbsp; <span class="c-grn">up to date</span>`)
     : `Latest hour ${fmtT(R.tMax)}: ${counts[nT - 1]} of ${nS} stations with data`;
   grid = { list, at, mL, cw, RHt, nT, W, c0 };
 
@@ -930,7 +930,7 @@ function drawTimeline() {
     tip.innerHTML = html; tip.classList.remove("hidden"); if (left > box.clientWidth - 250) left -= 264;
     tip.style.left = Math.max(0, left) + "px"; tip.style.top = (e.clientY - b.top + 14) + "px"; };
   const hide = () => tip.classList.add("hidden");
-  const label = { sn: "Seen before (saved log, any computer) - not in the data loaded now", ns: "Never seen - in the station list, no data", ok: "All values received", in: "Missing values interpolated", pa: "Some values missing", no: "No values", sk: "BGAN - not called", nf: "Not fetched yet - press GO", ip: "Hour in progress - not recorded yet", bz: "Zero record (T, RH, wind all 0) - broken station, row removed" };
+  const label = { sn: "Seen before (saved log, any computer) - not in the data loaded now", ns: "Never seen - in the station list, no data", ok: "All values received", in: "Missing values interpolated", pa: "Some values missing", no: "No values", sk: "BGAN - not called", nf: "Not fetched yet - press Fetch Campbell Sci cellular", ip: "Hour in progress - not recorded yet", bz: "Zero record (T, RH, wind all 0) - broken station, row removed" };
   gsvg.addEventListener("mousemove", e => {
     const p = pos(e, gsvg), c = colOf(p.x), row = Math.floor(p.y / RHt);
     if (c < 0 || row < 0 || row >= list.length) return hide();
@@ -1274,14 +1274,14 @@ function stampName(kind) { const n = new Date(loggerNow()); return `master_${kin
 $("exportBtn").addEventListener("click", () => { if (R) download(R.rows, stampName("processed")); });
 $("exportRawBtn").addEventListener("click", () => {
   if (!R || !R.raw) return;
-  if (!R.raw.length) { alert("No data loaded - press GO, Load saved data or Fetch Wget first."); return; }
+  if (!R.raw.length) { alert("No data loaded - press a Fetch button or Load saved data first."); return; }
   download(R.raw, stampName("original"));
 });
 $("exportTodayBtn").addEventListener("click", () => {
   if (!R) return;
   const from = todayNaive() + 6 * H;                         // today 06:00 GMT-6
   const rows = R.rows.filter(r => r.ok && r.t >= from);
-  if (!rows.length) { alert(`No rows from ${fmtT(from)} onward in the loaded data - press GO or Load saved data first.`); return; }
+  if (!rows.length) { alert(`No rows from ${fmtT(from)} onward in the loaded data - press a Fetch button or Load saved data first.`); return; }
   download(rows, `master_processed_${ymd(from)}_from06.csv`);
 });
 
