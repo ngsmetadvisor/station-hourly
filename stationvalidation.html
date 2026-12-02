@@ -1122,6 +1122,7 @@ $("srcLine").addEventListener("click", e => {
 
 function drawCards() {
   if (R && R.status) lastStatus = R.status;
+  drawPills();
   drawLastFetch();
   drawSources();
   const S = R.status?.stations || {};
@@ -1963,15 +1964,28 @@ function srcKind(r) {
 // which hour the pills check: "auto" (default, every time the page opens) = 06 before 12:00 GMT-6, 12 after; or fixed 06 / 12
 let pillMode = "auto";
 function pillTarget() { if (pillMode !== "auto") return pillMode; const lg = new Date(loggerNow()); return lg.getUTCHours() < 12 ? "06" : "12"; }
+// what is IN THE SYSTEM now (all data loaded from GitHub + the server: logger, Wget, FTS, kept drops), per station today:
+// { ID: "ip 06, wget 12, ..." } - real values only (not interpolated). Deleting a file removes its stations here.
+function systemSeen() {
+  const out = {}, today = ymd(todayNaive());
+  if (!R || !R.rows) return out;
+  for (const r of R.rows) {
+    if (!r.ok || !r.orig || !r.orig.some(Boolean) || ymd(r.t) !== today) continue;
+    const h = new Date(r.t).getUTCHours(); if (h !== 6 && h !== 12) continue;
+    const id = r.stn.toUpperCase(), lab = `${srcKind(r)} ${pad2(h)}`;
+    const have = out[id] ? out[id].split(", ") : []; if (!have.includes(lab)) have.push(lab); out[id] = have.join(", ");
+  }
+  return out;
+}
 function drawPills() {
   const el = $("srcPills"); if (!el) return;
-  const today = ymd(todayNaive()), hh = pillTarget(), day = (typeof msLog !== "undefined" && msLog.seen && msLog.seen[today]) || {};
+  const today = ymd(todayNaive()), hh = pillTarget(), day = systemSeen();
   const count = {}, got = {}; SOURCES.forEach(s => { count[s.key] = 0; got[s.key] = new Set(); });
   const any = new Set();                                  // every station with data at this hour, from any source (counted once)
   for (const [id, src] of Object.entries(day)) {
     const parts = src.split(", ");
     for (const s of SOURCES) {
-      if (s.key === "fires" ? parts.includes("FIRES") : parts.includes(`${s.key} ${hh}`) || (s.key === "ip" && parts.includes(`logger ${hh}`)) || (s.key === "campbell" && parts.includes(`csv ${hh}`))) { count[s.key]++; got[s.key].add(id.toUpperCase()); any.add(id); }
+      if (s.key === "fires" ? parts.includes("FIRES") || parts.includes(`fires ${hh}`) : parts.includes(`${s.key} ${hh}`) || (s.key === "ip" && parts.includes(`logger ${hh}`)) || (s.key === "campbell" && parts.includes(`csv ${hh}`))) { count[s.key]++; got[s.key].add(id.toUpperCase()); any.add(id); }
     }
   }
   const listN = (typeof msLog !== "undefined" && msLog.list && msLog.list.stations) ? msLog.list.stations.length : 0;
@@ -1979,7 +1993,7 @@ function drawPills() {
   el.innerHTML = `<button class="btn mapbtn" title="Open a map of all stations in a new window: what is in / missing at 06:00 and 12:00, source of each station, IP link, filters">` +
     `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 6v16l7-4 8 4 7-4V2l-7 4-8-4-7 4z"/><path d="M8 2v16M16 6v16"/></svg>OPEN STATION MAP</button>` +
     `<span class="hseg" title="Which hour the pills check">Check hour: ${seg}</span>` +
-    `<span>Data in for <b>${hh}:00 GMT-6</b> today (${today})${pillMode === "auto" ? " (auto)" : ""} - shared by all computers:</span>` +
+    `<span title="Counted from the data in the system now - logger data (GitHub), Wget, FTS and the dropped files kept on the server - the same on every computer. Deleting a file removes its stations here.">Data in the system for <b>${hh}:00 GMT-6</b> today (${today})${pillMode === "auto" ? " (auto)" : ""}:</span>` +
     SOURCES.map(s => {
       // each pill: stations with data at the check hour / stations expected from that source; the pill fills up to match
       // all in = green, some = partly filled yellow, none = grey
@@ -2010,7 +2024,7 @@ function expectedFor(key) {
 }
 // ---------- station map (pop-up window) ----------
 function stationMapData() {
-  const today = ymd(todayNaive()), day = (msLog.seen && msLog.seen[today]) || {};
+  const today = ymd(todayNaive()), day = systemSeen();
   const exp = {}; for (const s of SOURCES) { const L = expectedFor(s.key); if (L) L.forEach(id => { if (!exp[id]) exp[id] = s.key; }); }
   const xl = new Map((msLog.list?.stations || []).map(x => [x.id, x.type || ""]));
   const ids = new Set([...stnGeo.keys(), ...xl.keys(), ...Object.keys(exp)]);
@@ -2087,7 +2101,7 @@ function load() {
   try { D = window.opener && window.opener.__stationMapData ? window.opener.__stationMapData() : null; } catch (e) { D = null; }
   if (!D) { document.getElementById("stamp").textContent = "The station page is closed - reopen the map from it."; return; }
   if (!hour) hour = D.auto;
-  document.getElementById("stamp").textContent = "Today " + D.today + " - updated " + D.now + " GMT-6 - shared log, all computers";
+  document.getElementById("stamp").textContent = "Today " + D.today + " - updated " + D.now + " GMT-6 - data in the system (GitHub + server)";
   const sf = document.getElementById("srcf");
   if (!sf.children.length) sf.innerHTML = D.sources.map(s => '<label><input type="checkbox" class="fsrc" value="' + s.key + '" checked><span class="sw" style="background:' + s.color + '"></span>' + esc(s.label) + '<span class="cnt" id="cs_' + s.key + '"></span></label>').join("") +
     '<label><input type="checkbox" class="fsrc" value="" checked><span class="sw" style="background:#fff"></span>unknown<span class="cnt" id="cs_"></span></label>';
