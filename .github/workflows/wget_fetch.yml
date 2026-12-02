@@ -1,0 +1,41 @@
+name: Wget (ACIS) fetch
+
+# GitHub only asks acis_fetch.php on orangecore.net to download the ACIS hourly FIRES files.
+# The ACIS username, password and link stay in the PHP on the server (acis_config.php) - none of it is here.
+# The files are kept on the server (wget_data/), where stationvalidation.html reads them.
+
+on:
+  workflow_dispatch:
+    inputs:
+      days:
+        description: "Number of days (today and the days before it)"
+        required: false
+        default: "1"
+  # Every hour at :40 (today and yesterday - yesterday stops being downloaded once it is final, after 03:00).
+  # To stop it, put a # in front of the next two lines.
+  schedule:
+    - cron: "40 * * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wget-fetch
+  cancel-in-progress: false
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Ask orangecore.net to download the ACIS files
+        env:
+          DAYS: ${{ github.event.inputs.days || '2' }}
+          ACIS_PHP: https://orangecore.net/met/wxchart/acis_fetch.php
+        run: python tools/wget_via_php.py
