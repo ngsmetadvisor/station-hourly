@@ -1,6 +1,6 @@
 name: Wget (ACIS) fetch
 
-# GitHub only asks acis_fetch.php on orangecore.net to download the ACIS hourly FIRES files.
+# GitHub only asks acis_fetch.php on the server (its address is the ACIS_PHP secret) to download the ACIS hourly FIRES files.
 # The ACIS username, password and link stay in the PHP on the server (acis_config.php) - none of it is here.
 # The files are kept on the server (wget_data/), where stationvalidation.html reads them.
 
@@ -34,8 +34,8 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Ask orangecore.net to download the ACIS files
+      - name: Ask the server to download the ACIS files
         env:
           DAYS: ${{ github.event.inputs.days || '2' }}
-          ACIS_PHP: https://orangecore.net/met/wxchart/acis_fetch.php
+          ACIS_PHP: ${{ secrets.ACIS_PHP }}   # the acis_fetch.php address, kept as a repository secret
         run: python tools/wget_via_php.py
