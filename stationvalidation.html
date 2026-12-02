@@ -118,6 +118,12 @@
   .clock.alert { background: var(--no); color: #fff; } .clock.alert small { color: #ffe1de; }
   .btn.fetchall { font-weight: 800; font-size: 15px; min-width: 260px; padding: 10px 18px; background: #1f9d55; border-color: #17804a; color: #fff; }
   .btn.fetchall:disabled { background: #8fcfa9; border-color: #8fcfa9; }
+  .btn.ftsbtn { font-weight: 700; min-width: 160px; background: #f3ecfb; border-color: #b9a2dc; }
+  .whatfetch { margin-top: 10px; font-size: 13px; }
+  .whatfetch summary { cursor: pointer; color: var(--mute); }
+  .whatfetch table { border-collapse: collapse; margin-top: 6px; }
+  .whatfetch td { padding: 3px 8px; border-top: 1px solid var(--line); vertical-align: top; }
+  .whatfetch td:first-child { white-space: nowrap; }
   .btn.wgetbtn { font-weight: 700; min-width: 160px; background: #e8f1fb; border-color: #8fb3dc; }
   .btn.bganbtn { font-weight: 700; min-width: 210px; }
   .btn.bganbtn:not(:disabled) { background: var(--part); border-color: var(--part); color: #1d2330; }
@@ -170,7 +176,7 @@
       <div class="grp grp-fetch">
         <div class="gl">1. Fetch from the stations</div>
         <div class="controls" style="margin-bottom:8px">
-          <button class="btn fetchall" id="fetchAllBtn" title="One click: GO (IP loggers through the GitHub workflow) and Fetch Wget (ACIS) at the same time, then one check of everything. Uses the two Number of days boxes below. BGAN is skipped (turned off).">FETCH ALL: stations + Wget</button>
+          <button class="btn fetchall" id="fetchAllBtn" title="One click: GO (IP loggers through the GitHub workflow), Fetch Wget (ACIS) and Fetch FTS (Elements 360) at the same time, then one check of everything. Uses the Number of days boxes below. BGAN is skipped (turned off).">FETCH ALL: stations + Wget + FTS</button>
           <span class="hint" id="fetchAllHint" style="margin:0"></span>
         </div>
         <div class="controls">
@@ -188,6 +194,22 @@
           <button class="btn wgetbtn" id="wgetBtn" title="Download the ACIS hourly FIRES files (same as the .bat) through acis_fetch.php on orangecore.net. The files are kept on the server: finished days are never downloaded again, today is downloaded again after 5 minutes. Opening the page loads the kept files without calling ACIS">Fetch Wget</button>
         </div>
         <div class="wgetprog hidden" id="wgetProg"><progress id="wgetBar" max="100" value="0"></progress><span id="wgetTxt"></span></div>
+        <div class="controls" style="margin-top:8px">
+          <button class="btn ftsbtn" id="ftsBtn" title="Download Ftsfile.csv from Elements 360 (autocaller / FTS stations) through fts_fetch.php on orangecore.net. Kept on the server - opening the page loads the kept copy without calling Elements 360">Fetch FTS</button>
+          <span class="hint" id="ftsHint" style="margin:0"></span>
+        </div>
+        <details class="whatfetch">
+          <summary>What each button fetches</summary>
+          <table>
+            <tr><td><b>FETCH ALL</b></td><td>GO + Fetch Wget + Fetch FTS together, then one check of everything (BGAN skipped)</td></tr>
+            <tr><td><b>GO</b></td><td><b>IP loggers</b> - the Campbell Sci stations in stationIP.csv, read by IP through the GitHub workflow (Hourly table, Number of days) - pill <i>IP (Campbell Sci)</i></td></tr>
+            <tr><td><b>Retry failed</b></td><td>only the IP loggers that did not answer in the last fetch</td></tr>
+            <tr><td><b>Fetch BGAN</b></td><td><i>off</i> - BGAN satellite stations do not answer GitHub; get them from CAMPBELLSCI*.csv - pill <i>BGAN</i></td></tr>
+            <tr><td><b>Fetch Wget</b></td><td><b>ACIS</b> hourly FIRES files (same as the .bat; ECCC / Alberta Agriculture stations) through acis_fetch.php, kept on orangecore.net (Wget days) - pill <i>Wget</i></td></tr>
+            <tr><td><b>Fetch FTS</b></td><td><b>Elements 360</b> Ftsfile.csv (autocaller / FTS stations) through fts_fetch.php, kept on orangecore.net - pill <i>FTS</i></td></tr>
+            <tr><td><b>Drop CSV files</b></td><td>anything else - CAMPBELLSCI*.csv (BGAN + other agencies), FIRES exports, master.csv ... (no fetch)</td></tr>
+          </table>
+        </details>
       </div>
       <div class="grp grp-drop">
         <div class="gl">Or drop CSV files <span style="text-transform:none;font-weight:400;letter-spacing:0">- master.csv, Goesdata-*.csv, wget_data, fts or the daily files; same rules, no fetch</span></div>
@@ -957,7 +979,7 @@ function rowSource(r) {
   if (k === "ip") return ["IP logger", "Campbell Sci logger read by IP (GitHub workflow, data/*.csv)"];
   if (k === "bgan") return ["BGAN", file ? "BGAN station - dropped file " + file : "BGAN station - Fetch BGAN (GitHub workflow)"];
   if (k === "wget") return ["Wget", file === "wget_data_server.csv" ? "ACIS via Fetch Wget (kept on the server)" : "ACIS - dropped file " + file];
-  if (k === "fts") return ["FTS", "autocaller - dropped file " + file];
+  if (k === "fts") return ["FTS", file === "ftsfile_server.csv" ? "Elements 360 Ftsfile.csv via Fetch FTS (kept on the server)" : "autocaller - dropped file " + file];
   if (k === "fires") return ["FIRES", "FIRES database export - dropped file " + file];
   return [/^campbellsci/i.test(file) ? "Campbell" : "CSV", (/^campbellsci/i.test(file) ? "other agency Campbell Sci - " : "") + "dropped file " + file];
 }
@@ -1007,18 +1029,19 @@ function drawSources() {
   const S = R.status?.stations || {};
   const called = Object.values(S).filter(s => !s.skipped).length, answered = Object.values(S).filter(s => s.ok).length;
   const gh = R.srcStats.filter(s => s.kind === "github"), dr = R.srcStats.filter(s => s.kind !== "github");
-  const wg = R.srcStats.filter(s => s.kind === "wget"), fl = R.srcStats.filter(s => s.kind !== "github" && s.kind !== "wget");
+  const wg = R.srcStats.filter(s => s.kind === "wget"), ft = R.srcStats.filter(s => s.kind === "fts"), fl = R.srcStats.filter(s => s.kind !== "github" && s.kind !== "wget" && s.kind !== "fts");
   const cnt = a => { const x = new Set(); a.forEach(s => s.withData.forEach(y => x.add(y))); return x.size; };
   const ghStns = new Set(), drStns = new Set();
   gh.forEach(s => s.withData.forEach(x => ghStns.add(x))); dr.forEach(s => s.withData.forEach(x => drStns.add(x)));
   let parts = [];
   if (gh.length) parts.push(`GitHub ${ghStns.size} stations (last fetch ${esc(R.status?.fetched_at || "-")} UTC, ${answered} of ${called} loggers answered)`);
   if (wg.length) parts.push(`Wget (ACIS, kept on the server) ${cnt(wg)} stations`);
+  if (ft.length) parts.push(`FTS (Elements 360, kept on the server) ${cnt(ft)} stations`);
   if (fl.length) parts.push(`dropped files ${cnt(fl)} stations`);
   const both = gh.length && dr.length ? ` - ${[...ghStns].filter(x => drStns.has(x)).length} stations in both` : "";
   $("srcLine").innerHTML = `<b>${D.has.size} stations with data in total</b> - ${parts.join(" + ")}${both}` +
     `<table class="dt" style="margin-top:6px;width:auto"><tr><th class="l">Source</th><th class="l">File</th><th>Stations with data</th><th>Stations</th><th>Rows</th><th class="l">Covers</th></tr>` +
-    R.srcStats.map(s => `<tr><td class="l">${s.kind === "github" ? "GitHub" : s.kind === "wget" ? "Wget (server)" : "Dropped"}</td><td class="l"><a href="#" class="srcdl" data-i="${R.srcStats.indexOf(s)}" title="Download this file exactly as it was loaded (no corrections)">${esc(s.name)}</a></td><td>${s.withData.size}</td><td>${s.stns.size}</td><td>${s.rows.toLocaleString()}</td><td class="l">${rng(s)}</td></tr>`).join("") + `</table>`;
+    R.srcStats.map(s => `<tr><td class="l">${s.kind === "github" ? "GitHub" : s.kind === "wget" ? "Wget (server)" : s.kind === "fts" ? "FTS (server)" : "Dropped"}</td><td class="l"><a href="#" class="srcdl" data-i="${R.srcStats.indexOf(s)}" title="Download this file exactly as it was loaded (no corrections)">${esc(s.name)}</a></td><td>${s.withData.size}</td><td>${s.stns.size}</td><td>${s.rows.toLocaleString()}</td><td class="l">${rng(s)}</td></tr>`).join("") + `</table>`;
 }
 
 // click a file name in the source table: download that file as loaded
@@ -1030,6 +1053,7 @@ $("srcLine").addEventListener("click", e => {
   if (!src || src.text == null) return;
   let name = src.name;
   if (src.kind === "github") name = "github_" + name;                          // e.g. github_2026-11-30.csv
+  if (src.kind === "fts") name = `Ftsfile_${(ftsSrv?.saved_at || "").replace(/[ :]/g, "")}.csv`;
   if (src.kind === "wget") { const d = wgetInfo.filter(x => x.ok).map(x => x.date); name = `wget_data_server_${d[0] || ""}${d.length > 1 ? "_to_" + d[d.length - 1] : ""}.csv`; }
   const b = document.createElement("a");
   b.href = URL.createObjectURL(new Blob([src.text], { type: "text/csv" }));
@@ -1125,7 +1149,7 @@ function drawReport() {
     for (const src of SOURCES) {
       const ids = [...(bySrc[src.key] || [])].sort();
       lines.push(`<span id="bysrc-${src.key}">` + span(ids.length ? "c-grn" : "c-mute", `${src.label.padEnd(20)} ${String(ids.length).padStart(3)} stations` +
-        (files[src.key] ? `   from: ${[...files[src.key]].join(", ")}` : src.key === "ip" || src.key === "bgan" ? (ids.length ? "   from: GitHub workflow (logger IP)" : "") : "")) + "</span>");
+        (files[src.key] ? `   from: ${[...files[src.key]].map(n => n === "ftsfile_server.csv" ? "Fetch FTS (server)" : n).join(", ")}` : src.key === "ip" || src.key === "bgan" ? (ids.length ? "   from: GitHub workflow (logger IP)" : "") : "")) + "</span>");
       if (ids.length) lines.push(...wrap(ids).map(l => esc(l)));
     }
     const multi = [...stnSrc].filter(([, v]) => v.size > 1).sort((a, b) => a[0] < b[0] ? -1 : 1);
@@ -1364,7 +1388,7 @@ function showDropInfo() {
 $("clearAllBtn").addEventListener("click", () => {
   if (busy) return;
   dropped = []; showDropInfo();
-  wgetSrv = null; wgetInfo = []; showWgetHint();
+  wgetSrv = null; wgetInfo = []; showWgetHint(); ftsSrv = null; $("ftsHint").innerHTML = "";
   R = null; grid = null; selStn = null; selH = -1; lastSource = "github";
   $("out").classList.add("hidden"); $("detailPanel").classList.add("hidden");
   $("wfPanel").classList.add("hidden"); $("wfLog").innerHTML = ""; $("wfSteps").innerHTML = "";
@@ -1517,7 +1541,7 @@ $("ghBtn").addEventListener("click", () => go(false, true));
 $("retryBtn").addEventListener("click", () => { const f = failedIds(); if (f.length) go(true, false, false, f); });
 $("bganBtn").addEventListener("click", () => { if (!BGAN_DISABLED && inBganWindow()) go(true, false, true); });
 // open the page with the last saved station IP data already loaded
-setTimeout(async () => { await Promise.all([loadWgetSaved(), avLoad()]); go(false, true); }, 300);
+setTimeout(async () => { await Promise.all([loadWgetSaved(), loadFtsSaved(), avLoad()]); go(false, true); }, 300);
 
 /* ---------- Wget = ACIS hourly FIRES files, downloaded and KEPT on the server by acis_fetch.php ---------- */
 const WGET_PHP = "acis_fetch.php";
@@ -1528,7 +1552,7 @@ let wgetBusy = false;
 function wgetAutoDays() { const n = new Date(loggerNow()); return n.getUTCDay() === 1 && n.getUTCHours() < 12 ? 4 : 1; }
 $("wgetDays").value = wgetAutoDays();
 function wgetDaysVal() { const n = parseInt($("wgetDays").value, 10); return isNaN(n) || n < 1 ? 1 : Math.min(62, n); }
-function wgetTexts() { return wgetSrv ? [wgetSrv] : []; }
+function wgetTexts() { return [wgetSrv, ftsSrv].filter(Boolean); }     // server-kept sources: Wget (ACIS) and FTS (Elements 360)
 function wgetBuild(days) {
   wgetInfo = days.map(d => ({ ...d, text: undefined }));
   let head = false; const out = [];
@@ -1622,24 +1646,54 @@ async function fetchWget(opt = {}) {
 }
 $("wgetBtn").addEventListener("click", () => fetchWget());
 
-/* ---------- FETCH ALL: GO + Fetch Wget together, then one check ---------- */
+/* ---------- FTS = Elements 360 Ftsfile.csv, downloaded and KEPT on the server by fts_fetch.php ---------- */
+const FTS_PHP = "fts_fetch.php";
+let ftsSrv = null, ftsBusy = false;
+function ftsSet(j, note) {
+  ftsSrv = j && j.ok && j.text ? { name: "ftsfile_server.csv", text: j.text, kind: "fts", saved_at: j.saved_at } : ftsSrv;
+  const when = j && j.saved_at ? `saved ${esc(j.saved_at)}` : "";
+  $("ftsHint").innerHTML = j && j.ok
+    ? `<span class="c-grn">FTS: ${j.stations} stations, ${j.rows.toLocaleString()} lines</span> - ${when}${j.from === "elements360" ? ` (new, ${j.secs} s)` : j.from === "server" ? " (kept copy)" : ""}${j.error ? ` <span class="c-red">${esc(j.error)}</span>` : ""}${note || ""}`
+    : `<span class="c-red">FTS: ${esc((j && j.error) || "not loaded")}</span>${note || ""}`;
+}
+async function loadFtsSaved() {
+  try { ftsSet(await wgetJson(`${FTS_PHP}?saved=1`)); } catch (e) { $("ftsHint").innerHTML = `<span class="c-red">FTS: could not read the kept file (${esc(e.message)})</span>`; }
+}
+async function fetchFts(opt = {}) {
+  if (ftsBusy || (busy && !opt.force)) return null;
+  ftsBusy = true; $("ftsBtn").disabled = true; $("ftsBtn").textContent = "Fetching FTS ...";
+  const t0 = Date.now(), tm = setInterval(() => $("ftsHint").innerHTML = `Downloading Ftsfile.csv from Elements 360 ... ${Math.round((Date.now() - t0) / 1000)} s`, 500);
+  let j = null;
+  try { j = await wgetJson(`${FTS_PHP}?json=1`); } catch (e) { j = { ok: false, error: e.message }; }
+  clearInterval(tm); ftsSet(j);
+  if (!opt.noRecheck && j && j.ok) {
+    try { if (lastSource !== "github" && dropped.length) await processDropped(); else await loadAndProcess(); }
+    catch (e) { $("ftsHint").innerHTML += ` <span class="c-red">(could not re-check: ${esc(e.message)})</span>`; }
+  }
+  ftsBusy = false; $("ftsBtn").disabled = false; $("ftsBtn").textContent = "Fetch FTS";
+  return j;
+}
+$("ftsBtn").addEventListener("click", () => fetchFts());
+
+/* ---------- FETCH ALL: GO + Fetch Wget + Fetch FTS together, then one check ---------- */
 async function fetchAll() {
-  if (busy || wgetBusy) return;
+  if (busy || wgetBusy || ftsBusy) return;
   const b = $("fetchAllBtn"); b.disabled = true; b.textContent = "Fetching all ...";
   const t0 = Date.now(), say = h => $("fetchAllHint").innerHTML = h;
-  const tm = setInterval(() => say(`Running: stations (GitHub workflow) and Wget (ACIS) ... ${Math.round((Date.now() - t0) / 1000)} s - progress below`), 1000);
-  let w = null;
+  const tm = setInterval(() => say(`Running: stations (GitHub workflow), Wget (ACIS) and FTS (Elements 360) ... ${Math.round((Date.now() - t0) / 1000)} s - progress below`), 1000);
+  let w = null, f = null;
   try {
     const pw = fetchWget({ force: true, noRecheck: true }).then(r => (w = r));   // Wget in parallel with the workflow
+    const pf = fetchFts({ force: true, noRecheck: true }).then(r => (f = r));    // FTS in parallel too
     await go(true);                                                               // stations: workflow + load + check
-    await pw;
+    await pw; await pf;
     await loadAndProcess();                                                       // one more check with the Wget days included
-  } catch (e) { say(`<span class="c-red">Fetch all failed: ${esc(e.message)}</span>`); clearInterval(tm); b.disabled = false; b.textContent = "FETCH ALL: stations + Wget"; return; }
+  } catch (e) { say(`<span class="c-red">Fetch all failed: ${esc(e.message)}</span>`); clearInterval(tm); b.disabled = false; b.textContent = "FETCH ALL: stations + Wget + FTS"; return; }
   clearInterval(tm);
   const S = R?.status?.stations || {}, called = Object.values(S).filter(x => !x.skipped), okS = called.filter(x => x.ok).length;
   say(`<span class="${w && w.fails ? "c-amb" : "c-grn"}">Done in ${Math.round((Date.now() - t0) / 1000)} s - stations: ${okS} of ${called.length} answered` +
-    (w ? `; Wget: ${w.ok} of ${w.n} day(s)` : "") + ` (${new Date(loggerNow()).toISOString().slice(11, 16)} GMT-6)</span>`);
-  b.disabled = false; b.textContent = "FETCH ALL: stations + Wget";
+    (w ? `; Wget: ${w.ok} of ${w.n} day(s)` : "") + (f ? `; FTS: ${f.ok ? f.stations + " stations" : "failed"}` : "") + ` (${new Date(loggerNow()).toISOString().slice(11, 16)} GMT-6)</span>`);
+  b.disabled = false; b.textContent = "FETCH ALL: stations + Wget + FTS";
 }
 $("fetchAllBtn").addEventListener("click", fetchAll);
 
@@ -1689,7 +1743,7 @@ const SOURCES = [
   { key: "ip",       label: "IP (Campbell Sci)", tip: "Campbell Sci loggers read by IP through the GitHub workflow" },
   { key: "bgan",     label: "BGAN",              tip: "BGAN stations - from CAMPBELLSCI*.csv (stations in the BGAN list), Element 360, or the Fetch BGAN button. Green = every BGAN station has data, yellow = some" },
   { key: "wget",     label: "Wget",              tip: "ACIS hourly FIRES data - Fetch Wget (kept on the server) or wget_data_<date>_<time>_<length>.csv from the .bat, dropped on this page" },
-  { key: "fts",      label: "FTS",               tip: "fts*.csv from the autocaller, dropped on this page" },
+  { key: "fts",      label: "FTS",               tip: "FTS / autocaller stations - Fetch FTS (Elements 360 Ftsfile.csv, kept on the server) or fts*.csv dropped on this page" },
   { key: "campbell", label: "Campbell (other)",  tip: "Other agencies' Campbell Sci stations - CAMPBELLSCI*.csv (stations not in the BGAN list) or other CSV files dropped on this page. Green = every station in the Campbell list has data, yellow = some" },
   { key: "fires",    label: "FIRES",             tip: "FIRES database export (station_id, weather_date ...) dropped on this page, or dropped in the missing-stations box (counts for the whole day)" },
 ];

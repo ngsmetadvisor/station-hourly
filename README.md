@@ -67,3 +67,8 @@ Put `avail_log.php` next to the page. After every check the page sends the stati
 (one letter per hour: i = IP, b = BGAN, w = Wget, f = FTS, c = other CSV) and gets the merged log back
 (`avail_log.json`, 62 days, shared by all computers). The timeline lists every station and shows
 loaded-now hours in solid green and seen-before hours in light green.
+
+## FTS data - fts_fetch.php
+Put `fts_fetch.php` next to the page. **Fetch FTS** (and FETCH ALL) downloads
+https://abwildfire.elements360.aem.eco/public/output/Ftsfile.csv on the server and keeps it in `fts_data/`
+(latest + one copy per day, 62 days). Opening the page loads the kept copy. Test: `fts_fetch.php?test=1`.
