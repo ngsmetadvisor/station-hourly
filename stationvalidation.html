@@ -118,6 +118,7 @@
   .clock.alert { background: var(--no); color: #fff; } .clock.alert small { color: #ffe1de; }
   .btn.fetchall { font-weight: 800; font-size: 15px; min-width: 260px; padding: 10px 18px; background: #1f9d55; border-color: #17804a; color: #fff; }
   .btn.fetchall:disabled { background: #8fcfa9; border-color: #8fcfa9; }
+  .btn.cellbtn { font-weight: 700; min-width: 160px; background: #e8eefc; border-color: #9db4e6; color: #1d2330; }
   .btn.ftsbtn { font-weight: 700; min-width: 160px; background: #f3ecfb; border-color: #b9a2dc; }
   .whatfetch { margin-top: 10px; font-size: 13px; }
   .whatfetch summary { cursor: pointer; color: var(--mute); }
@@ -212,7 +213,7 @@
       <div class="grp grp-fetch">
         <div class="gl">1. Fetch from the stations</div>
         <div class="controls">
-          <button class="btn primary" id="goBtn" title="Read the Hourly table of every Campbell Sci cellular logger in stationIP.csv by IP, through the GitHub workflow, then check everything">Fetch Campbell Sci cellular</button>
+          <button class="btn cellbtn" id="goBtn" title="Read the Hourly table of every Campbell Sci cellular logger in stationIP.csv by IP, through the GitHub workflow, then check everything">Fetch Campbell Sci cellular</button>
           <span class="lastf" id="lastGo"></span>
           <button class="btn" id="retryBtn" disabled title="Call again only the loggers that failed in the last fetch (BGAN stations excluded - use Fetch BGAN for those)">Retry failed</button>
           <label class="f">Number of days (1 = today only)
