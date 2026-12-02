@@ -1444,8 +1444,9 @@ loadRows(ALL_LIST_URL, rows => rows.forEach(r => { const id = cleanId(r.StationI
 loadRows(STATION_LIST_URL, rows => rows.forEach(r => {
   const id = cleanId(r["Stn. ID"] || "").toUpperCase(); if (!id) return;
   const web = Object.entries(r).find(([k]) => /web access/i.test(k))?.[1] || "";
-  const ip = (r["IP Address"] || "").trim(), m = /:(\d+)/.exec(web.replace(/^https?:\/\//, "")), port = m ? m[1] : "8000";
-  stnIP.set(id, { ip, port, web: /^https?:/.test(web) ? web : (ip ? `http://${ip}:${port}` : ""), telemetry: r.Telemetry || "", provider: r["Service Provider"] || "", name: r["Station Name"] || "" });
+  // same rule as the fetch script: address from the IP Address column, port from the Web Access link (4+ digits, else 8000)
+  const ip = (r["IP Address"] || "").trim(), m = /\d+\.\d+\.\d+\.\d+:(\d+)/.exec(web), port = m && m[1].length >= 4 ? m[1] : "8000";
+  stnIP.set(id, { ip, port, web: ip ? `http://${ip}:${port}` : "", telemetry: r.Telemetry || "", provider: r["Service Provider"] || "", name: r["Station Name"] || "" });
 }));
 loadList(ALL_LIST_URL, "StationID", "StationName", m => { allList = m; });
 function refList() {
