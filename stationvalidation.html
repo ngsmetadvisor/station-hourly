@@ -2052,7 +2052,10 @@ const STATION_MAP_HTML = `<!DOCTYPE html><html><head><meta charset="utf-8"><titl
  .tg .t::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;background:#fff;border-radius:50%;transition:.2s;box-shadow:0 1px 2px rgba(0,0,0,.3)}
  .tg input:checked+.t{background:#1f9d55} .tg input:checked+.t::after{left:18px}
  .leaflet-tooltip.lbl{background:rgba(255,255,255,.85);border:0;box-shadow:none;padding:0 3px;font:11px/1.15 system-ui,sans-serif;color:#1d2330;text-align:center;white-space:nowrap}
- .leaflet-tooltip.lbl::before{display:none} body.far .leaflet-tooltip.lbl{display:none} .lbl .i{font-weight:700} .lbl .s{color:#555} .lbl .x{color:#777;font-size:10px}
+ .leaflet-tooltip.lbl::before{display:none} body.far .leaflet-tooltip.lbl{display:none}
+ .leaflet-tooltip.lbl{color:#fff;border-radius:4px;padding:1px 4px;box-shadow:0 1px 2px rgba(0,0,0,.25)}
+ .leaflet-tooltip.lbl.ok{background:#1f9d55} .leaflet-tooltip.lbl.miss{background:#d33a2f} .leaflet-tooltip.lbl.nolist{background:#6b7280}
+ .lbl .i{font-weight:700} .lbl .s{color:#fff} .lbl .x{color:#fff;opacity:.9;font-size:10px}
 </style></head><body><div id="wrap"><div id="side">
  <h3>Station map</h3><div id="stamp" style="color:#666;font-size:12px"></div>
  <div class="grp">Check hour</div><div class="seg" id="hseg"><button data-h="06">06:00</button><button data-h="12">12:00</button></div>
@@ -2108,7 +2111,7 @@ function draw() {
     const srcCol = (D.sources.find(x => x.key === s.src) || {}).color || "#fff";
     const m = L.circleMarker([s.lat, s.lon], { radius: 7, color: srcCol, weight: 3, fillColor: col, fillOpacity: .9 }).addTo(layer);
     const lb = label(s);
-    if (lb) m.bindTooltip(lb, { permanent: true, direction: "bottom", offset: [0, 6], className: "lbl" });
+    if (lb) m.bindTooltip(lb, { permanent: true, direction: "bottom", offset: [0, 6], className: "lbl " + k });   // label colour = status
     else m.bindTooltip(s.id, { direction: "top" });
     m.bindPopup(pop(s)); marks[s.id] = m;
   }
