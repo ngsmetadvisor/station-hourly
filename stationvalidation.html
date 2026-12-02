@@ -227,7 +227,7 @@
           <span class="lastf" id="lastBgan"></span>
         </div>
         <div class="controls" style="margin-top:8px">
-          <button class="btn wgetbtn" id="wgetBtn" title="Starts the Wget (ACIS) fetch workflow on GitHub. GitHub asks acis_fetch.php on orangecore.net to download the ACIS hourly FIRES files (same as the .bat) - the ACIS username, password and link stay in the PHP on the server. The files are kept on the server: finished days are never downloaded again. GitHub also runs it by itself every hour at :40. If GitHub fails, the page asks the server directly">Fetch Wget</button>
+          <button class="btn wgetbtn" id="wgetBtn" title="Starts the Wget (ACIS) fetch workflow on GitHub. GitHub asks acis_fetch.php on orangecore.net to download the ACIS hourly FIRES files (same as the .bat) - the ACIS username, password and link stay in the PHP on the server. The files are kept on the server: finished days are never downloaded again. If GitHub fails, the page asks the server directly">Fetch Wget</button>
           <span class="lastf" id="lastWget"></span>
           <label class="f" title="Set automatically when the page opens: 4 on Monday before 12:00 (covers the weekend), otherwise 1. You can change it before fetching.">Wget: number of days (auto: Mon morning 4, else 1)
             <input type="number" id="wgetDays" value="1" min="1" max="62">
@@ -246,7 +246,7 @@
             <tr><td><b>Fetch Campbell Sci cellular</b></td><td><b>IP loggers</b> - the Campbell Sci stations in stationIP.csv, read by IP through the GitHub workflow (Hourly table, Number of days) - pill <i>IP (Campbell Sci)</i></td></tr>
             <tr><td><b>Retry failed</b></td><td>only the IP loggers that did not answer in the last fetch</td></tr>
             <tr><td><b>Fetch BGAN</b></td><td><i>off</i> - BGAN satellite stations do not answer GitHub; get them from CAMPBELLSCI*.csv - pill <i>BGAN</i></td></tr>
-            <tr><td><b>Fetch Wget</b></td><td><b>ACIS</b> hourly FIRES files (same as the .bat; ECCC / Alberta Agriculture stations). Runs on GitHub (workflow <i>Wget (ACIS) fetch</i>, also every hour at :40), which asks acis_fetch.php - the ACIS login stays on orangecore.net. Kept on the server (Wget days) - pill <i>Wget</i></td></tr>
+            <tr><td><b>Fetch Wget</b></td><td><b>ACIS</b> hourly FIRES files (same as the .bat; ECCC / Alberta Agriculture stations). Runs on GitHub (workflow <i>Wget (ACIS) fetch</i>), which asks acis_fetch.php - the ACIS login stays on orangecore.net. Kept on the server (Wget days) - pill <i>Wget</i></td></tr>
             <tr><td><b>Fetch FTS</b></td><td><b>Elements 360</b> Ftsfile.csv (autocaller / FTS stations) through fts_fetch.php, kept on orangecore.net - pill <i>FTS</i></td></tr>
             <tr><td><b>Load all saved data</b></td><td>no fetch - re-reads what any computer already fetched or dropped: IP logger data (GitHub), Wget + FTS + dropped files (orangecore.net), timeline and missing logs</td></tr>
             <tr><td><b>Drop CSV files</b></td><td>anything else - CAMPBELLSCI*.csv (BGAN + other agencies), FIRES exports, master.csv ... (no fetch)</td></tr>
