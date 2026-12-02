@@ -240,6 +240,7 @@
             <tr><td><b>Fetch BGAN</b></td><td><i>off</i> - BGAN satellite stations do not answer GitHub; get them from CAMPBELLSCI*.csv - pill <i>BGAN</i></td></tr>
             <tr><td><b>Fetch Wget</b></td><td><b>ACIS</b> hourly FIRES files (same as the .bat; ECCC / Alberta Agriculture stations) through acis_fetch.php, kept on orangecore.net (Wget days) - pill <i>Wget</i></td></tr>
             <tr><td><b>Fetch FTS</b></td><td><b>Elements 360</b> Ftsfile.csv (autocaller / FTS stations) through fts_fetch.php, kept on orangecore.net - pill <i>FTS</i></td></tr>
+            <tr><td><b>Load all saved data</b></td><td>no fetch - re-reads what any computer already fetched: IP logger data (GitHub), Wget + FTS (orangecore.net), timeline and missing logs</td></tr>
             <tr><td><b>Drop CSV files</b></td><td>anything else - CAMPBELLSCI*.csv (BGAN + other agencies), FIRES exports, master.csv ... (no fetch)</td></tr>
           </table>
         </details>
@@ -263,7 +264,7 @@
       <div class="grp">
         <div class="gl">2. Load / check again (no fetch)</div>
         <div class="controls">
-          <button class="btn" id="ghBtn" title="Don't call the stations again - load the station IP data from the last fetch (saved on GitHub) and check it. Done automatically when the page opens">Load saved data from IP</button>
+          <button class="btn" id="ghBtn" title="No fetch - re-read everything already saved by any computer: IP logger data (GitHub), Wget and FTS (orangecore.net), the timeline log and the missing-stations log, then check it all. Dropped files stay included. Done automatically when the page opens">Load all saved data</button>
           <button class="btn" id="procBtn" title="Run the checks again on the data you last used (GitHub or dropped files), e.g. after changing the days or stations to remove">Re-process (no new fetch)</button>
           <button class="btn" id="rulesBtn" title="Show every automatic correction and flag, in the order they are applied">Correction rules</button>
           <button class="btn danger" id="clearAllBtn" title="Clear everything loaded on this page: fetched/GitHub data, dropped files, timeline and report (nothing on GitHub is deleted)">Clear all data</button>
@@ -1385,14 +1386,14 @@ $("exDays").addEventListener("change", () => { const v = +$("exDays").value; set
 document.querySelectorAll("#exDays ~ button[data-v]").forEach(b => b.addEventListener("click", () => setView(+b.getAttribute("data-v"))));
 $("exportRawBtn").addEventListener("click", () => {
   if (!R || !R.raw) return;
-  if (!R.raw.length) { alert("No data loaded - press a Fetch button or Load saved data first."); return; }
+  if (!R.raw.length) { alert("No data loaded - press a Fetch button or Load all saved data first."); return; }
   download(R.raw, stampName("original"));
 });
 $("exportTodayBtn").addEventListener("click", () => {
   if (!R) return;
   const from = todayNaive() + 6 * H;                         // today 06:00 GMT-6
   const rows = R.rows.filter(r => r.ok && r.t >= from);
-  if (!rows.length) { alert(`No rows from ${fmtT(from)} onward in the loaded data - press a Fetch button or Load saved data first.`); return; }
+  if (!rows.length) { alert(`No rows from ${fmtT(from)} onward in the loaded data - press a Fetch button or Load all saved data first.`); return; }
   download(rows, `master_processed_${ymd(from)}_from06.csv`);
 });
 
@@ -1648,7 +1649,19 @@ async function go(fetchFirst, fromGitHub, bganOnly, onlyIds) {
 }
 $("goBtn").addEventListener("click", () => go(true));
 $("procBtn").addEventListener("click", () => go(false));
-$("ghBtn").addEventListener("click", () => go(false, true));
+// Load all saved data: re-read every saved source (nothing is fetched from stations, ACIS or Elements 360)
+async function loadAllSaved() {
+  if (busy) return;
+  const b = $("ghBtn"), t0 = Date.now(); b.disabled = true; b.textContent = "Loading all saved data ...";
+  try {
+    await Promise.all([loadWgetSaved(), loadFtsSaved(), avLoad(), msLoadLog()]);   // orangecore.net
+    if (dropped.length) await processDropped(); else await go(false, true);         // GitHub logger data + check
+    msRender(msLast ? msLast.date : msLatest());
+    $("howHint").innerHTML = `<span class="c-grn">Loaded all saved data in ${((Date.now() - t0) / 1000).toFixed(1)} s</span> - IP logger data (GitHub), Wget and FTS (server), timeline and missing-stations logs${dropped.length ? ", plus " + dropped.length + " dropped file(s)" : ""}.`;
+  } catch (e) { $("howHint").innerHTML = `<span class="c-red">Load all saved data failed: ${esc(e.message)}</span>`; }
+  b.disabled = false; b.textContent = "Load all saved data";
+}
+$("ghBtn").addEventListener("click", loadAllSaved);
 $("retryBtn").addEventListener("click", () => { const f = failedIds(); if (f.length) go(true, false, false, f); });
 $("bganBtn").addEventListener("click", () => { if (!BGAN_DISABLED && inBganWindow()) go(true, false, true); });
 // open the page with the last saved station IP data already loaded
