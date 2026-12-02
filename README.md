@@ -70,7 +70,7 @@ loaded-now hours in solid green and seen-before hours in light green.
 
 ## FTS data - fts_fetch.php
 Put `fts_fetch.php` next to the page. **Fetch FTS** (and FETCH ALL) downloads
-https://abwildfire.elements360.aem.eco/public/output/Ftsfile.csv on the server and keeps it in `fts_data/`
+the Elements 360 FTS file on the server and keeps it in `fts_data/`
 (latest + one copy per day, 62 days). Opening the page loads the kept copy. Test: `fts_fetch.php?test=1`.
 
 ## Dropped files kept on the server - drop_store.php
