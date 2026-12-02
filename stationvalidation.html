@@ -145,6 +145,7 @@
   .hseg .hsel { border: 1px solid var(--line); background: #fff; padding: 3px 10px; font-size: 12px; cursor: pointer; margin-left: -1px; }
   .hseg .hsel:first-of-type { border-radius: 6px 0 0 6px; margin-left: 6px; } .hseg .hsel:last-of-type { border-radius: 0 6px 6px 0; }
   .hseg .hsel.on { background: var(--ok); border-color: var(--ok); color: #fff; font-weight: 700; }
+  .spill.part { color: #92400e !important; border-color: #f59e0b !important; }
   .spill.part { background: #fef3c7; color: #92400e; border-color: #fcd34d; }
   .spill.part .dot { background: #f59e0b; box-shadow: 0 0 6px #f59e0b; }
   .spill small { font-weight: 400; opacity: .8; }
@@ -1836,18 +1837,32 @@ function drawPills() {
   el.innerHTML = `<span class="hseg" title="Which hour the pills check">Check hour: ${seg}</span>` +
     `<span>Data in for <b>${hh}:00 GMT-6</b> today (${today})${pillMode === "auto" ? " (auto)" : ""} - shared by all computers:</span>` +
     SOURCES.map(s => {
-      // BGAN and Campbell (other) are compared with their station lists: all in = green, some = yellow
-      const L = s.key === "bgan" ? bganSet() : s.key === "campbell" ? campSet() : null;
-      let cls = count[s.key] ? "on" : "", extra = count[s.key] ? ` <small>${count[s.key]} stn</small>` : "", tip = s.tip;
+      // each pill: stations with data at the check hour / stations expected from that source; the pill fills up to match
+      // all in = green, some = partly filled yellow, none = grey
+      const L = expectedFor(s.key);
+      let cls = count[s.key] ? "on" : "", extra = count[s.key] ? ` <small>${count[s.key]} stn</small>` : "", tip = s.tip, style = "";
       if (L && L.size) {
         const have = [...L].filter(x => got[s.key].has(x)), miss = [...L].filter(x => !got[s.key].has(x));
+        const pct = have.length / L.size * 100;
         cls = have.length === L.size ? "on" : have.length ? "part" : "";
-        extra = have.length ? ` <small>${have.length} / ${L.size} stn</small>` : "";
-        tip += `\n${have.length} of ${L.size} in the list have data at ${hh}:00` + (miss.length ? ` - missing: ${miss.join(", ")}` : "");
+        extra = ` <small>${have.length} / ${L.size} stn</small>`;
+        if (have.length && have.length < L.size) style = ` style="background:linear-gradient(90deg,#fcd34d ${pct.toFixed(1)}%,#f3f4f6 ${pct.toFixed(1)}%)"`;
+        tip += `\n${have.length} of ${L.size} expected stations (${L.src}) have data at ${hh}:00` + (miss.length ? ` - missing: ${miss.slice(0, 40).join(", ")}${miss.length > 40 ? " ..." : ""}` : "");
       }
-      return `<span class="spill jump ${cls}" data-src="${s.key}" title="${esc(tip)} - click to see its stations"><span class="dot"></span>${esc(s.label)}${extra}</span>`;
+      return `<span class="spill jump ${cls}" data-src="${s.key}"${style} title="${esc(tip)} - click to see its stations"><span class="dot"></span>${esc(s.label)}${extra}</span>`;
     }).join("") +
     (hh === "06" && pillMode === "auto" ? `<span>(switches to 12:00 at noon)</span>` : "") + totalBlock(any, got, listN, hh);
+}
+// stations each source is expected to deliver (the "of N" on its pill)
+function idsInText(t) { const o = new Set(); if (!t) return o; t.split(/\r?\n/).forEach(l => { const id = cleanId(l.split(/[,\t]/)[0] || "").toUpperCase(); if (id && /^[A-Z0-9]{1,10}$/.test(id) && !/^(NAME|STN|STATION)$/.test(id)) o.add(id); }); return o; }
+function expectedFor(key) {
+  const tag = (set, src) => { set.src = src; return set; };
+  if (key === "bgan") return tag(bganSet(), "BGAN list");
+  if (key === "campbell") return tag(campSet(), "Campbell list");
+  if (key === "ip" && ipList) { const b = bganSet(); return tag(new Set([...ipList.keys()].map(x => cleanId(x).toUpperCase()).filter(x => x && !b.has(x))), "stationIP.csv without BGAN"); }
+  if (key === "wget" && wgetSrv) return tag(idsInText(wgetSrv.text), "stations in the Wget files");
+  if (key === "fts" && ftsSrv) return tag(idsInText(ftsSrv.text), "stations in Ftsfile.csv");
+  return null;
 }
 // big TOTAL with a stacked bar: each station counted once, coloured by the first source (in pill order) that has it
 const SRC_COLOR = { ip: "#2563eb", bgan: "#d97706", wget: "#0d9488", fts: "#7c3aed", campbell: "#db2777", fires: "#ea580c" };
