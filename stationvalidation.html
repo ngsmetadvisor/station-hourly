@@ -120,6 +120,8 @@
   .btn.fetchall:disabled { background: #8fcfa9; border-color: #8fcfa9; }
   .btn.cellbtn { font-weight: 700; min-width: 160px; background: #e8eefc; border-color: #9db4e6; color: #1d2330; }
   .btn.ftsbtn { font-weight: 700; min-width: 160px; background: #f3ecfb; border-color: #b9a2dc; }
+  .dupbox summary { cursor: pointer; } .dupids { font: 12px ui-monospace, Consolas, monospace; color: #92400e; word-spacing: 3px; }
+  .duptbl { margin-top: 6px; width: auto !important; min-width: 0 !important; } .duptbl td, .duptbl th { text-align: center; padding: 2px 10px; } .dupx { color: #b45309; font-weight: 800; }
   .lsbox { font: 12px/1.6 ui-monospace, Consolas, monospace; margin-top: 4px; word-spacing: 4px; }
   .lsbox .dup { background: #fde68a; color: #92400e; border-radius: 3px; padding: 0 2px; font-weight: 700; }
   .whatfetch { margin-top: 10px; font-size: 13px; }
@@ -2060,9 +2062,13 @@ function drawLists() {
   const dupSet = new Set(dups.map(d => d[0]));
   const show = (id, L, nid) => { $(nid).textContent = `- ${L.size} stations`; $(id).innerHTML = [...L].sort().map(x => dupSet.has(x) ? `<span class="dup" title="also in: ${esc(where.get(x).join(", "))}">${esc(x)}</span>` : esc(x)).join(" ") || '<span class="c-mute">none yet</span>'; };
   show("lsWget", lists["Wget"], "lsWgetN"); show("lsFts", lists["FTS"], "lsFtsN"); show("lsIp", lists["Campbell Sci IP"], "lsIpN");
+  // collapsed: just the IDs; expanded: a table of which lists each one is in
+  const names = Object.keys(lists), wasOpen = !!document.querySelector("#lsDup details[open]");
   $("lsDup").innerHTML = dups.length
-    ? `<b class="c-amb">In more than one list: ${dups.length} station(s)</b> - ` + dups.map(([id, v]) => `<b>${esc(id)}</b> (${esc(v.join(" + "))})`).join(", ") +
-      ` <span class="c-mute">- remove it from the list it does not belong to (BGAN / Campbell lists are editable above)</span>`
+    ? `<details class="dupbox"${wasOpen ? " open" : ""}><summary><b class="c-amb">In more than one list: ${dups.length} station(s)</b> &nbsp;<span class="dupids">${dups.map(d => esc(d[0])).join(" ")}</span></summary>` +
+      `<table class="dt duptbl"><tr><th class="l">Station</th>${names.map(n => `<th>${esc(n)}</th>`).join("")}</tr>` +
+      dups.map(([id, v]) => `<tr><td class="l"><b>${esc(id)}</b></td>${names.map(n => `<td>${v.includes(n) ? '<span class="dupx">&#10003;</span>' : ""}</td>`).join("")}</tr>`).join("") +
+      `</table><div class="c-mute" style="font-size:12px;margin-top:4px">Remove a station from the list it does not belong to - the BGAN and Campbell lists are editable above; the auto lists follow the data.</div></details>`
     : `<span class="c-grn">No station is in more than one list.</span>`;
 }
 // ---------- station map (pop-up window) ----------
