@@ -106,8 +106,9 @@
   table.dt th, table.dt td { padding: 3px 7px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
   table.dt th { position: sticky; top: 0; background: #f0f2f5; }
   table.dt td.l, table.dt th.l { text-align: left; }
-  table.dt tr.sel td { background: #fff7d6; }
-  table.dt tr.sel td.m-ext { background: var(--no); } table.dt tr.sel td.m-pcp { background: #f59e0b; } table.dt tr.sel td.m-edit { background: #c7d2fe; }
+  table.dt tr.sel td:not([class*="m-"]) { background: #fff7d6; }      /* selected row: yellow, but a coloured (flagged/filled) cell keeps its colour */
+  table.dt tr.sel td { box-shadow: inset 0 2px 0 #f5c542, inset 0 -2px 0 #f5c542; }
+  table.dt tr.sel td.m-edit { box-shadow: inset 0 0 0 2px #6366f1, inset 0 2px 0 #f5c542, inset 0 -2px 0 #f5c542; }
   td.m-interp { background: #dbeafe; } td.m-calm { background: #e5e7eb; } td.m-round { background: #fde7c7; } td.m-fill { background: #d9f5e3; }
   td.m-miss { background: #fde2e0; }
   td.m-dirfill { background: #ede9fe; }
