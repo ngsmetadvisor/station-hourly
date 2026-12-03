@@ -108,6 +108,7 @@
   td.m-miss { background: #fde2e0; }
   td.m-dirfill { background: #ede9fe; }
   td.m-ext { background: var(--no); color: #fff; font-weight: 700; }
+  td.m-pcp { background: #f59e0b; color: #fff; font-weight: 700; }
   tr.newrow td { font-style: italic; }
   /* report */
   details.rep { border-top: 1px solid var(--line); padding: 6px 0; }
@@ -424,7 +425,8 @@
       <span><span class="swc" style="background:#d9f5e3"></span>06:00 max/min filled</span>
       <span><span class="swc" style="background:#ede9fe"></span>wind direction filled (no direction: 0 if speed &lt; 10, else previous hour)</span>
       <span><span class="swc" style="background:#fde2e0"></span>still missing</span>
-      <span><span class="swc" style="background:var(--no)"></span>extreme value (T outside -50..50, RH outside 6..100, wind &gt; 100)</span>
+      <span><span class="swc" style="background:var(--no)"></span>extreme value (T outside -50..50, RH outside 6..100, wind &gt; 100, precip &ge; 20 mm)</span>
+      <span><span class="swc" style="background:#f59e0b"></span>heavy precip (10 to 20 mm in an hour)</span>
       <span><i>italic row</i> = hour added by interpolation</span>
     </div>
     <div class="dwrap"><table class="dt" id="detailTbl"></table></div>
@@ -861,6 +863,7 @@ function process(texts, status, excludeSet) {
     if (sv !== null && sv > WS_AMBER) extList.push({ k: key(r), red: sv > WS_RED, msg: `${r.stn.padEnd(5)} ${when(r)}  wind speed (I) ${c[COL.WS]}` });
     // precip
     const pv = num(c[COL.PCP]);
+    if (pv !== null && pv >= PCP_AMBER) r.mark[COL.PCP] = pv >= PCP_RED ? "ext" : "pcp";     // (2026-12-02, CN) also highlighted in the station table
     if (pv !== null && pv >= PCP_AMBER) pcpList.push({ k: key(r), red: pv >= PCP_RED, msg: `${r.stn.padEnd(5)} ${when(r)}  precip (K) ${c[COL.PCP]} mm` });
     // empty wind direction with a valid speed (as received)
     if (r.hEmpty) hList.push({ k: key(r), msg: `${r.stn.padEnd(5)} ${when(r)}  wind speed (I) ${c[COL.WS]}, wind direction (H) empty -> ${blank(c[COL.WD]) ? "still empty" : "now " + c[COL.WD] + " (filled by interpolation / calm rule)"}` });
