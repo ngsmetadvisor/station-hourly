@@ -44,6 +44,8 @@
   .fprog .fpbar { display: flex; align-items: center; gap: 10px; margin-top: 4px; }
   .fhint { margin-top: 4px; }
   .fhint:empty { display: none; }
+  .controls label.f.inl { flex-direction: row; align-items: center; gap: 6px; }   /* label text beside the box, on the button row */
+  .controls label.f.inl input { width: 64px; }
   .impnew { display: inline-block; margin-top: 2px; color: #1e40af; } .impnew.none { color: var(--mute); }
   .imp { font-size: 12px; color: var(--ink); background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 6px; padding: 3px 8px; display: inline-block; }
   .wgetprog.ok #ftsTxt { color: var(--ok); } .wgetprog.fail #ftsTxt { color: var(--no); }
@@ -250,14 +252,11 @@
           <button class="btn cellbtn" id="goBtn" title="Read the Hourly table of every Campbell Sci cellular logger in stationIP.csv by IP, through the GitHub workflow, then check everything">Fetch Campbell Sci cellular</button>
           <span class="lastf" id="lastGo"></span>
           <button class="btn" id="retryBtn" disabled title="Call again only the loggers that failed in the last fetch (BGAN stations excluded - use Fetch BGAN for those)">Retry failed</button>
-          <label class="f">Number of days (1 = today only)
+          <label class="f inl" title="Number of days to read from each logger (1 = today only)">Days (1 = today)
             <input type="number" id="days" value="3" min="1" max="60">
           </label>
-          <button class="btn bganbtn" id="bganBtn" disabled title="Fetch only the BGAN stations. Only allowed at :05, :20, :35 and :50 past the hour (2 minutes each)">Fetch BGAN</button>
-          <span class="lastf" id="lastBgan"></span>
         </div>
         <div class="hint fhint" id="rangeHint"></div>
-        <div class="hint fhint" id="bganHint"></div>
         <!-- (2026-12-02, CN) all fetch progress lives in this box -->
         <div class="fprog hidden" id="wfPanel">
           <div><b>Campbell Sci cellular - GitHub run</b> <span id="wfStatus"></span> <a id="wfRunLink" href="#" target="_blank" rel="noopener" class="hidden">open run on GitHub</a></div>
@@ -268,9 +267,14 @@
         <div class="hint fhint" id="failHint"></div>
         <div class="fhint imp" id="impGo"></div>
         <div class="controls" style="margin-top:8px">
+          <button class="btn bganbtn" id="bganBtn" disabled title="Fetch only the BGAN stations. Only allowed at :05, :20, :35 and :50 past the hour (2 minutes each)">Fetch BGAN</button>
+          <span class="lastf" id="lastBgan"></span>
+        </div>
+        <div class="hint fhint" id="bganHint"></div>
+        <div class="controls" style="margin-top:8px">
           <button class="btn wgetbtn" id="wgetBtn" title="Starts the Wget (ACIS) fetch workflow on GitHub. GitHub asks acis_fetch.php on orangecore.net to download the ACIS hourly FIRES files (same as the .bat) - the ACIS username, password and link stay in the PHP on the server. The files are kept on the server: finished days are never downloaded again. If GitHub fails, the page asks the server directly">Fetch Wget</button>
           <span class="lastf" id="lastWget"></span>
-          <label class="f" title="Set automatically when the page opens: 4 on Monday before 12:00 (covers the weekend), otherwise 1. You can change it before fetching.">Wget: number of days (auto: Mon morning 4, else 1)
+          <label class="f inl" title="Set automatically when the page opens: 4 on Monday before 12:00 (covers the weekend), otherwise 1. You can change it before fetching.">Days (auto: Mon a.m. 4, else 1)
             <input type="number" id="wgetDays" value="1" min="1" max="62">
           </label>
         </div>
