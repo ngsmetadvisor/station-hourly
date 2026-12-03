@@ -110,7 +110,7 @@
   table.dt tr.sel td { box-shadow: inset 0 2px 0 #f5c542, inset 0 -2px 0 #f5c542; }
   table.dt tr.sel td.m-edit { box-shadow: inset 0 0 0 2px #6366f1, inset 0 2px 0 #f5c542, inset 0 -2px 0 #f5c542; }
   td.m-interp { background: #dbeafe; } td.m-calm { background: #e5e7eb; } td.m-round { background: #fde7c7; } td.m-fill { background: #d9f5e3; }
-  td.m-miss { background: #fde2e0; }
+  td.m-miss { background: #fde2e0; } td.m-rh100 { background: #cffafe; }
   td.m-dirfill { background: #ede9fe; }
   td.m-ext { background: var(--no); color: #fff; font-weight: 700; }
   td.m-pcp { background: #f59e0b; color: #fff; font-weight: 700; }
@@ -128,6 +128,7 @@
   .repgs { font-size: 12px; color: var(--mute); }
   .repgrp.g-fetch { border-left-color: #94a3b8; } .repgrp.g-broken { border-left-color: #dc2626; } .repgrp.g-auto { border-left-color: #2563eb; } .repgrp.g-hand { border-left-color: #6366f1; }
   .repgrp.g-broken .repgt { color: #b91c1c; }
+  .srct { color: #6b7280; font-style: italic; }
   a.stnl { color: inherit; text-decoration: underline dotted; cursor: pointer; font-weight: 700; } a.stnl:hover { color: var(--accent); text-decoration: underline; }
   .tt { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 9px; margin-left: 6px; vertical-align: 1px; white-space: nowrap; }
   .tt.th { background: #dcfce7; color: #166534; } .tt.tf { background: #dbeafe; color: #1e40af; }
@@ -438,6 +439,7 @@
       <span><span class="swc" style="background:#dbeafe"></span>interpolated</span>
       <span><span class="swc" style="background:#e5e7eb"></span>calm wind rule</span>
       <span><span class="swc" style="background:#fde7c7"></span>rounding fix</span>
+      <span><span class="swc" style="background:#cffafe"></span>RH above 100 set to 100</span>
       <span><span class="swc" style="background:#d9f5e3"></span>06:00 max/min filled</span>
       <span><span class="swc" style="background:#ede9fe"></span>wind direction filled (no direction: 0 if speed &lt; 10, else previous hour)</span>
       <span><span class="swc" style="background:#fde2e0"></span>still missing</span>
@@ -509,6 +511,7 @@ const MAX_GAP = 3;            // interpolate gaps up to this many hours
 const DIR_FILL_SPEED = 10;    // wind speed but no direction: below this -> direction 0, otherwise previous hour's direction
 const BIG_FIX = 1.0;
 const PCP_AMBER = 10, PCP_RED = 20;
+const RH_CAP_MAX = 110;    // RH above 100 up to this -> set to 100 (sensor maxed out); above this it stays and is flagged
 const T_LOW = -50, T_HIGH = 50, RH_LOW = 6, RH_HIGH = 100, WS_AMBER = 100, WS_RED = 150;   // RH must be 6-100
 const MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
 const MON_IX = { jan:0, feb:1, mar:2, apr:3, may:4, jun:5, jul:6, aug:7, sep:8, oct:9, nov:10, dec:11 };
@@ -869,7 +872,7 @@ function process(texts, status, excludeSet) {
   }
 
   /* ---- per-row rules + flags ---- */
-  const calmList = [], fixes = [], pcpList = [], hList = [], extList = [];
+  const calmList = [], fixes = [], pcpList = [], hList = [], extList = [], rhCapList = [];
   let tFix = 0, rhFix = 0;
   const when = r => r.ok ? fmtT(r.t) : `${r.c[3]}-${r.c[1]}-${r.c[2]} ${r.c[4]}`;
   const key = r => r.stn + "|" + (r.ok ? r.t : 9e15);
@@ -880,6 +883,14 @@ function process(texts, status, excludeSet) {
     if (ws !== null && ws > 0 && ws < 0.5) {
       calmList.push({ k: key(r), msg: `${r.stn.padEnd(5)} ${when(r)}  wind speed (I) ${c[COL.WS]} -> 0.0  (wind direction ${blank(c[COL.WD]) ? "empty" : c[COL.WD]} kept)` });
       c[COL.WS] = "0.0"; r.mark[COL.WS] = "calm";
+    }
+    // (2026-12-02, CN) RH a little above 100 (sensor maxed out) -> 100, in RH, max RH and min RH; far above stays and is flagged
+    for (const [k, nm] of [[COL.RH, "RH"], [COL.RHMAX, "max RH"], [COL.RHMIN, "min RH"]]) {
+      const v = num(c[k]);
+      if (v !== null && v > 100 && v <= RH_CAP_MAX) {
+        rhCapList.push({ k: key(r), msg: `${r.stn.padEnd(5)} ${when(r)}  ${nm.padEnd(6)} ${c[k]} -> 100` });
+        c[k] = "100"; r.mark[k] = "rh100";
+      }
     }
     // rounding fix
     for (const [vc, hc, lc, nm, hn, ln] of [[COL.T, COL.TMAX, COL.TMIN, "T", "max T (L)", "min T (M)"], [COL.RH, COL.RHMAX, COL.RHMIN, "RH", "max RH (N)", "min RH (O)"]]) {
@@ -966,7 +977,7 @@ function process(texts, status, excludeSet) {
 
   applyEdits(rows, true);        // and again at the end: a hand edit always wins over the automatic corrections
   return { rows, raw, tMin, tMax, nH, byStn, interpEv, edgeEv, brokenEv, added, interpCells, calmList, fixes, tFix, rhFix,
-           pcpList, hList, extList, fillList, sixRows, tCells, rhCells, partial, unfinished, bad, exCount, excludeSet, status, srcStats, zeroList, zeroHours, emptyList, emptyHours, dirList };
+           pcpList, hList, extList, rhCapList, fillList, sixRows, tCells, rhCells, partial, unfinished, bad, exCount, excludeSet, status, srcStats, zeroList, zeroHours, emptyList, emptyHours, dirList };
 }
 
 /* ======================= RENDER ======================= */
@@ -1330,10 +1341,30 @@ function stnLink(line) {
   const t = tm ? Date.parse(tm[1] + "T" + tm[2] + ":00Z") : NaN;
   // only text outside tags; whole words that are station IDs in the timeline
   const first = (/^\s*([A-Z0-9]{1,6})\b/.exec(line.replace(/<[^>]*>/g, "")) || [])[1];
-  return line.replace(/(<[^>]*>)|([^<]+)/g, (m, tag, txt) => tag ? tag : txt.replace(/\b[A-Z0-9]{1,6}\b/g, w => {
+  let nLinks = 0;
+  const out = line.replace(/(<[^>]*>)|([^<]+)/g, (m, tag, txt) => tag ? tag : txt.replace(/\b[A-Z0-9]{1,6}\b/g, w => {
     const id = up.get(w); if (!id || (/^\d+$/.test(w) && w !== first)) return w;      // a number is a station only at the start of the line
+    nLinks++;
     return `<a class="stnl" data-stn="${esc(id)}"${isNaN(t) ? "" : ` data-t="${t}"`} title="Open ${esc(id)} in the station table">${w}</a>`;
   }));
+  // (2026-12-02, CN) one station on the line -> its source at the end (at that hour if the line has one)
+  if (nLinks === 1 && first && up.has(first)) { const sl = repSource(first, t); if (sl) return out + `   <span class="srct">&middot; ${esc(sl)}</span>`; }
+  return out;
+}
+let repIdx = null;               // built at each drawReport: "STN|t" -> row, and STN -> source labels
+function repBuild() {
+  const at = new Map(), by = new Map();
+  for (const r of R.rows) { if (!r.ok) continue; const u = r.stn.toUpperCase(); at.set(u + "|" + r.t, r);
+    if (!r.isNew) { let x = by.get(u); if (!x) by.set(u, x = new Set()); x.add(rowSource(r)[0]); } }
+  repIdx = { at, by };
+}
+function repSource(id, t) {
+  if (!repIdx) return "";
+  const u = id.toUpperCase();
+  if (!isNaN(t)) { const r = repIdx.at.get(u + "|" + t); if (r && !r.isNew) return rowSource(r)[0]; }
+  const b = repIdx.by.get(u); if (b && b.size) return [...b].join(" + ");
+  for (const s of SOURCES) { const L = expectedFor(s.key); if (L && L.has(u)) return s.label + " (expected, no data)"; }
+  return "";
 }
 function openStn(id, t) {
   if (!grid) return;
@@ -1348,11 +1379,12 @@ const REP_GROUPS = [
   { key: "broken", title: "2. Broken stations and values to check", sub: "suspected broken stations (more than 3 h missing), zero records, extreme values - review these",
     match: ["SUSPECTED BROKEN", "ZERO RECORDS", "MISSING, NOT INTERPOLATED", "EXTREME VALUES", "HEAVY PRECIP"] },
   { key: "auto", title: "3. Automatic corrections", sub: "what the rules changed: interpolation, 06:00 max/min, rounding, wind speed and direction, removed rows",
-    match: ["MISSING HOURS INTERPOLATED", "06:00 MAX/MIN FILLED", "ROUNDING ISSUES FIXED", "CALM WIND", "WIND DIRECTION FILLED", "EMPTY WIND DIRECTION", "EMPTY RECORDS REMOVED"] },
+    match: ["MISSING HOURS INTERPOLATED", "06:00 MAX/MIN FILLED", "RH ABOVE 100", "ROUNDING ISSUES FIXED", "CALM WIND", "WIND DIRECTION FILLED", "EMPTY WIND DIRECTION", "EMPTY RECORDS REMOVED"] },
   { key: "hand", title: "4. Edited by hand", sub: "values you changed in the station table - used in Export processed data",
     match: ["EDITED BY HAND"] },
 ];
 function drawReport() {
+  repBuild();
   // (2026-12-02, CN) every section goes into one of four groups (see REP_GROUPS), each with its own header
   const secs = [];
   const sec = (title, cls, lines, open, note) => {
@@ -1468,6 +1500,8 @@ function drawReport() {
   if (partialF.length) h += sec(`LOGGERS MISSING SOME FIELDS: ${partialF.length}${tFetch}`, "c-amb", partialF.map(s => span("c-amb", `${s.id.padEnd(5)} ${s.missingFields.join(", ")}`)), false);
   h += sec(`06:00 MAX/MIN FILLED: ${R.fillList.length} rows (${R.tCells} T cells, ${R.rhCells} RH cells)${tAll}`, "", R.fillList.sort(byK).map(x => span(x.partial ? "c-mag" : "", x.msg + (x.partial ? "   <- partial" : ""))), false,
     `Window = 07:00 day before -> this 06:00. Only empty L/M/N/O cells are filled. 06:00 rows: ${R.sixRows}, partial windows: ${R.partial}, unfinished (not filled): ${R.unfinished}.`);
+  h += sec(`RH ABOVE 100 SET TO 100: ${R.rhCapList.length} value(s)${tAll}`, "", R.rhCapList.sort(byK).map(x => esc(x.msg)), false,
+    `RH, max RH or min RH between 100 and ${RH_CAP_MAX} (sensor maxed out) is set to 100. Above ${RH_CAP_MAX} it is left as it is and listed under EXTREME VALUES.`);
   h += sec(`CALM WIND: ${R.calmList.length} rows${tAll}`, "", R.calmList.sort(byK).map(x => esc(x.msg)), false, "Wind speed I below 0.5 is set to 0. Wind direction H is kept.");
   const dNo = R.dirList.filter(x => x.noPrev).length;
   h += sec(`WIND DIRECTION FILLED (wind speed but no direction): ${R.dirList.length - dNo} rows${dNo ? `, ${dNo} left blank` : ""}${tAll}`, dNo ? "c-amb" : "",
@@ -1513,6 +1547,7 @@ function drawReport() {
     sm("", "Cells interpolated", `${nInt} (${R.added} rows added)`, "MISSING HOURS INTERPOLATED") +
     sm("", "Calm wind set to 0", R.calmList.length, "CALM WIND") +
     sm("", "Wind direction filled", dFill, "WIND DIRECTION FILLED") +
+    sm("", "RH set to 100", R.rhCapList.length, "RH ABOVE 100") +
     sm(R.fixes.length ? "am" : "ok", "Rounding fixes", `${R.fixes.length} (T ${R.tFix}, RH ${R.rhFix})`, "ROUNDING ISSUES FIXED") +
     sm("", "06:00 max/min filled", `${R.fillList.length} rows`, "06:00 MAX/MIN FILLED") +
     sm(R.extList.length ? "no" : "ok", "Extreme values", R.extList.length, "EXTREME VALUES") +
@@ -2230,6 +2265,7 @@ function rulesHtml() {
     ${li("Suspected broken", `a gap longer than ${MAX_GAP} hours is <b>not</b> filled and is listed as suspected broken`)}
     ${li("Empty record", "no Temp, no RH and no WindSpd (even after interpolation) -> the row is removed")}
     ${li("Calm wind", "WindSpd above 0 but below 0.5 -> WindSpd = 0.0", "the wind direction is kept")}
+    ${li("RH maxed out", `RH, max RH or min RH above 100 (up to ${RH_CAP_MAX}) -> 100`, `above ${RH_CAP_MAX} the value is left and flagged as extreme`)}
     ${li("Rounding fix", "Temp above max T (L) -> set to L; below min T (M) -> set to M. RH above max RH (N) -> N; below min RH (O) -> O", `a change bigger than ${BIG_FIX} is marked as a big fix in the report`)}
     ${li("Wind direction fill", `WindSpd present but WindDir empty (could not be interpolated, e.g. the last hour): WindSpd below ${DIR_FILL_SPEED} -> WindDir = 0; ${DIR_FILL_SPEED} or more -> the previous hour's direction`, "no previous hour direction -> left blank and listed")}
     ${li("Daily max / min on the 06:00 row", `for the window 07:00 day 1 -> 06:00 day 2: max T (L), min T (M), max RH (N), min RH (O) are written on the 06:00 row <b>only where the cell is empty</b>`, "values already there are never changed; a 06:00 that has not happened yet is skipped; a window with fewer than 24 hours is marked partial")}
@@ -2401,9 +2437,9 @@ function stationMapData() {
     const src = exp[id] || (xl.get(id) === "wget" ? "wget" : /autocaller/i.test(xl.get(id) || "") ? "fts" : ipx ? "ip" : "");
     out.push({ id, name: g?.name || ipx?.name || (allList && allList.get(id)) || "", lat: g?.lat, lon: g?.lon, sfcType: g?.type || "", elev: g?.elev || "",
       src, srcLabel: src ? lab(src) : "unknown", excelType: xl.get(id) || "", inList: xl.has(id),
-      s06: seenAt(v, "06"), s12: seenAt(v, "12"), ip: ipx?.ip || "", port: ipx?.port || "", web: ipx?.web || "", telemetry: ipx?.telemetry || "", provider: ipx?.provider || "" });
+      s06: seenAt(v, "06"), s12: seenAt(v, "12"), hrs: Object.fromEntries(Array.from({ length: 24 }, (_, h) => [pad2(h), seenAt(v, pad2(h))]).filter(x => x[1].length)), ip: ipx?.ip || "", port: ipx?.port || "", web: ipx?.web || "", telemetry: ipx?.telemetry || "", provider: ipx?.provider || "" });
   }
-  return { today, now: fmtT(loggerNow()), auto: pillTarget(), stations: out.sort((a, b) => a.id < b.id ? -1 : 1),
+  return { today, now: fmtT(loggerNow()), nowH: new Date(loggerNow()).getUTCHours(), auto: pillTarget(), stations: out.sort((a, b) => a.id < b.id ? -1 : 1),
            sources: SOURCES.map(s => ({ key: s.key, label: s.label, color: SRC_COLOR[s.key] })) };
 }
 window.__stationMapData = stationMapData;
@@ -2438,7 +2474,8 @@ const STATION_MAP_HTML = `<!DOCTYPE html><html><head><meta charset="utf-8"><titl
  .lbl .i{font-weight:700} .lbl .s{color:#fff} .lbl .x{color:#fff;opacity:.9;font-size:10px}
 </style></head><body><div id="wrap"><div id="side">
  <h3>Station map</h3><div id="stamp" style="color:#666;font-size:12px"></div>
- <div class="grp">Check hour</div><div class="seg" id="hseg"><button data-h="06">06:00</button><button data-h="12">12:00</button></div>
+ <div class="grp">Check hour (MST)</div><div class="seg" id="hseg"><button data-step="-1" title="One hour earlier">&lt;</button><button data-h="06">06:00</button><button data-h="12">12:00</button><button data-step="1" title="One hour later">&gt;</button></div>
+ <div id="hlab" style="font-size:13px;font-weight:700;margin-top:4px"></div>
  <div class="grp">Status <span class="sa"><button data-sel="fst" data-v="1">All</button><button data-sel="fst" data-v="0">None</button></span></div>
  <label><input type="checkbox" class="fst" value="ok" checked><span class="sw" style="background:#1f9d55"></span>Has data<span class="cnt" id="c_ok"></span></label>
  <label><input type="checkbox" class="fst" value="miss" checked><span class="sw" style="background:#d33a2f"></span>Missing<span class="cnt" id="c_miss"></span></label>
@@ -2473,10 +2510,15 @@ function load() {
   document.querySelectorAll(".fsrc,.fst").forEach(x => x.onchange = draw);
   draw();
 }
-function status(s) { const v = hour === "06" ? s.s06 : s.s12; return v.length ? "ok" : s.src ? "miss" : "nolist"; }
+const p2 = n => String(n).padStart(2, "0");
+const atH = s => (s.hrs && s.hrs[hour]) || [];
+function status(s) { return atH(s).length ? "ok" : s.src ? "miss" : "nolist"; }
 function draw() {
   if (!D) return;
   document.querySelectorAll("#hseg button").forEach(b => b.classList.toggle("on", b.dataset.h === hour));
+  document.getElementById("hlab").textContent = hour + ":00 MST (" + p2((+hour + 1) % 24) + ":00 MDT) today";
+  document.querySelector('#hseg [data-step="-1"]').disabled = +hour <= 0;
+  document.querySelector('#hseg [data-step="1"]').disabled = +hour >= D.nowH;
   const st = new Set([...document.querySelectorAll(".fst:checked")].map(x => x.value)), sr = new Set([...document.querySelectorAll(".fsrc:checked")].map(x => x.value));
   const q = document.getElementById("q").value.trim().toUpperCase();
   if (layer) layer.remove(); layer = L.layerGroup().addTo(map); marks = {};
@@ -2522,7 +2564,7 @@ function pop(s) {
   const tbl = s.ip ? '<a href="' + esc(s.web || ("http://" + s.ip + ":" + s.port)) + '" target="_blank">' + esc(s.ip + ":" + s.port) + '</a> &nbsp;<a href="http://' + esc(s.ip) + ":" + esc(s.port) + '/command=TableDisplay&table=Hourly&records=24" target="_blank">Hourly table</a>' : "-";
   return '<div class="pop"><b>' + esc(s.id) + "</b> " + esc(s.name) + "<table>" +
     row("Source", "<b>" + esc(s.srcLabel) + "</b>" + (s.excelType ? " (" + esc(s.excelType) + ")" : "")) +
-    row("06:00", seen(s.s06)) + row("12:00", seen(s.s12)) +
+    (hour !== "06" && hour !== "12" ? row("<b>" + hour + ":00</b>", seen(atH(s))) : "") + row("06:00", seen(s.s06)) + row("12:00", seen(s.s12)) +
     row("IP", tbl) + (s.telemetry ? row("Telemetry", esc(s.telemetry + (s.provider ? " - " + s.provider : ""))) : "") +
     (s.sfcType ? row("Type", esc(s.sfcType)) : "") + (s.elev ? row("Elevation", esc(s.elev) + " m") : "") +
     (s.lat ? row("Lat / Lon", s.lat.toFixed(3) + ", " + s.lon.toFixed(3)) : "") + "</table></div>";
@@ -2530,7 +2572,10 @@ function pop(s) {
 document.querySelectorAll(".sa button").forEach(b => b.onclick = () => { document.querySelectorAll("." + b.dataset.sel).forEach(x => x.checked = b.dataset.v === "1"); draw(); });
 const farCheck = () => document.body.classList.toggle("far", map.getZoom() < 7);
 map.on("zoomend", farCheck); farCheck();
-document.getElementById("hseg").onclick = e => { const b = e.target.closest("button"); if (b) { hour = b.dataset.h; draw(); } };
+document.getElementById("hseg").onclick = e => { const b = e.target.closest("button"); if (!b || b.disabled) return;
+  if (b.dataset.step) hour = p2(Math.max(0, Math.min(D ? D.nowH : 23, +hour + +b.dataset.step))); else hour = b.dataset.h;
+  draw(); };
+document.addEventListener("keydown", e => { if (e.target.tagName === "INPUT") return; if (e.key === "ArrowLeft" || e.key === "ArrowRight") { const b = document.querySelector('#hseg [data-step="' + (e.key === "ArrowLeft" ? -1 : 1) + '"]'); if (b) b.click(); } });
 document.getElementById("q").oninput = draw;
 document.getElementById("refresh").onclick = load;
 document.getElementById("list").onclick = e => { const d = e.target.closest("[data-id]"); if (!d) return; const m = marks[d.dataset.id]; if (m) { map.setView(m.getLatLng(), 9); m.openPopup(); } };
