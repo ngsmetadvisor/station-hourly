@@ -1374,7 +1374,7 @@ function openStn(id, t) {
 }
 // report groups, in this order; sections inside a group follow the order of "match"
 const REP_GROUPS = [
-  { key: "fetch", title: "1. Fetching and data received", sub: "what each fetch brought in, loggers that did not answer, retries - for information, no need to review (closed)",
+  { key: "fetch", title: "1. Fetching and data received", sub: "what each fetch brought in, loggers that did not answer, retries - for information; closed, except red sections with entries",
     match: ["STATIONS WITH DATA", "WITH DATA BUT NOT IN", "STATIONS BY SOURCE", "LOGGERS NOT ANSWERING", "ANSWERED ON A RETRY", "BGAN STATIONS NOT CALLED", "BGAN STATIONS", "LOGGERS MISSING SOME FIELDS", "STATIONIP.CSV CHECKS", "STATIONS SCREENED OUT"] },
   { key: "broken", title: "2. Broken stations and values to check", sub: "suspected broken stations (more than 3 h missing), zero records, extreme values - review these",
     match: ["SUSPECTED BROKEN", "ZERO RECORDS", "MISSING, NOT INTERPOLATED", "EXTREME VALUES", "HEAVY PRECIP"] },
@@ -1389,7 +1389,8 @@ function drawReport() {
   const secs = [];
   const sec = (title, cls, lines, open, note) => {
     const g = REP_GROUPS.find(x => x.match.some(m => title.startsWith(m))) || REP_GROUPS[0];
-    const opn = g.key !== "fetch" && (open || lines.length);     // the fetching group starts closed (nothing to review there)
+    // the fetching group starts closed, except red sections with entries (stations with no data, loggers not answering ...)
+    const opn = g.key !== "fetch" ? (open || lines.length) : (/c-red/.test(cls) && lines.length > 0);
     secs.push({ g: g.key, title, html: `<details class="rep" ${opn ? "open" : ""}><summary class="${cls}">${title}</summary>` +
       (note ? `<div class="c-mute" style="font-size:12px;margin-top:4px">${note}</div>` : "") +
       (lines.length ? `<pre>${lines.map(stnLink).join("\n")}</pre>` : "") + "</details>", n: lines.length });
