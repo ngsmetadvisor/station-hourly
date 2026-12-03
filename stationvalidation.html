@@ -44,6 +44,9 @@
   .fprog .fpbar { display: flex; align-items: center; gap: 10px; margin-top: 4px; }
   .fhint { margin-top: 4px; }
   .fhint:empty { display: none; }
+  #wgetHint .wd { margin: 2px 0 0 10px; }
+  .wfin, .wopen { display: inline-block; font-size: 10px; font-weight: 700; padding: 0 6px; border-radius: 8px; }
+  .wfin { background: #dcfce7; color: #166534; } .wopen { background: #fef3c7; color: #92400e; }
   .controls label.f.inl { flex-direction: row; align-items: center; gap: 6px; }   /* label text beside the box, on the button row */
   .controls label.f.inl input { width: 64px; }
   .impnew { display: inline-block; margin-top: 2px; color: #1e40af; } .impnew.none { color: var(--mute); }
@@ -1967,14 +1970,16 @@ function showWgetHint(progress) {
   if (!wgetInfo.length) { $("wgetHint").innerHTML = wgetSrv === null && wgetInfo.length === 0 ? `<span class="c-mute">Wget (ACIS): nothing loaded yet - press Fetch Wget.</span>` : ""; return; }
   const st = new Set();
   if (wgetSrv) wgetSrv.text.split("\n").forEach((l, i) => { if (i) st.add(l.split(",")[0].trim().toUpperCase()); });
-  const parts = wgetInfo.map(d => {
-    const md = d.date.slice(5);
-    if (!d.ok) return `<span class="c-red" title="${esc(d.error || "")}">${md} none</span>`;
-    const when = d.final ? "final" : "saved " + esc((d.saved_at || "").slice(11));
-    return `<span title="${d.rows} rows, ${d.stations} stations${d.error ? " - " + esc(d.error) : ""}"><span class="c-grn">${md}</span> ${when}${d.error ? ' <span class="c-red">!</span>' : ""}</span>`;
+  // (2026-12-02, CN) every day written out - no hovering needed
+  const rows = wgetInfo.map(d => {
+    const md = d.date;
+    if (!d.ok) return `<div class="wd"><b>${md}</b> <span class="c-red">not loaded${d.error ? " - " + esc(d.error) : ""}</span></div>`;
+    const state = d.final ? `<span class="wfin">FINAL</span> complete day, never downloaded again`
+      : `<span class="wopen">OPEN</span> downloaded again on the next Fetch Wget (final after 03:00 MST the next day)`;
+    return `<div class="wd"><b>${md}</b> &nbsp;${(d.rows || 0).toLocaleString()} rows, ${d.stations} stations &nbsp;&middot;&nbsp; saved ${esc(d.saved_at || "-")} MST &nbsp;&middot;&nbsp; ${state}` +
+      `${d.error ? ` <span class="c-red">(${esc(d.error)})</span>` : ""}</div>`;
   });
-  $("wgetHint").innerHTML = `<b>Wget (ACIS, kept on the server):</b> ${parts.join(" &middot; ")} &nbsp;-&nbsp; ${st.size} stations` +
-    ` <span class="c-mute">(hover a day for details; "final" = complete day, never downloaded again)</span>`;
+  $("wgetHint").innerHTML = `<b>Wget (ACIS, kept on the server) - ${st.size} stations:</b>` + rows.join("");
 }
 async function wgetJson(url) {
   const r = await fetch(url, { cache: "no-store" });
