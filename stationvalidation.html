@@ -113,6 +113,7 @@
   /* report */
   details.rep { border-top: 1px solid var(--line); padding: 6px 0; }
   details.rep summary { cursor: pointer; font-weight: 600; }
+  a.stnl { color: inherit; text-decoration: underline dotted; cursor: pointer; font-weight: 700; } a.stnl:hover { color: var(--accent); text-decoration: underline; }
   .tt { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 9px; margin-left: 6px; vertical-align: 1px; white-space: nowrap; }
   .tt.th { background: #dcfce7; color: #166534; } .tt.tf { background: #dbeafe; color: #1e40af; }
   .tt.ta { background: #f1f5f9; color: #475569; } .tt.tv { background: #fef3c7; color: #92400e; }
@@ -1276,11 +1277,30 @@ function groupGaps(evs) {
 const gapLine = x => `${x.stn.padEnd(5)} ${fmtT(R.tMin + x.s * H)} -> ${fmtT(R.tMin + x.e * H)}  ${String(x.len).padStart(3)} h   ${x.cols.join(", ")}`;
 const byK = (a, b) => a.k < b.k ? -1 : a.k > b.k ? 1 : 0;
 
+// (2026-12-02, CN) station IDs in the report are links: click opens that station's table (at the hour on that line)
+function stnLink(line) {
+  if (!grid) return line;
+  const up = new Map(grid.list.map(id => [id.toUpperCase(), id]));
+  const tm = /(\d{4}-\d{2}-\d{2}) (\d{2}):00/.exec(line.replace(/<[^>]*>/g, ""));
+  const t = tm ? Date.parse(tm[1] + "T" + tm[2] + ":00Z") : NaN;
+  // only text outside tags; whole words that are station IDs in the timeline
+  const first = (/^\s*([A-Z0-9]{1,6})\b/.exec(line.replace(/<[^>]*>/g, "")) || [])[1];
+  return line.replace(/(<[^>]*>)|([^<]+)/g, (m, tag, txt) => tag ? tag : txt.replace(/\b[A-Z0-9]{1,6}\b/g, w => {
+    const id = up.get(w); if (!id || (/^\d+$/.test(w) && w !== first)) return w;      // a number is a station only at the start of the line
+    return `<a class="stnl" data-stn="${esc(id)}"${isNaN(t) ? "" : ` data-t="${t}"`} title="Open ${esc(id)} in the station table">${w}</a>`;
+  }));
+}
+function openStn(id, t) {
+  if (!grid) return;
+  selStn = id; selH = isNaN(t) ? -1 : Math.round((t - R.tMin) / H);
+  updateSel(); drawDetail();
+  $("detailPanel").scrollIntoView({ behavior: "smooth", block: "start" });
+}
 function drawReport() {
   const sec = (title, cls, lines, open, note) =>
     `<details class="rep" ${open || lines.length ? "open" : ""}><summary class="${cls}">${title}</summary>` +   // any section with entries starts open
     (note ? `<div class="c-mute" style="font-size:12px;margin-top:4px">${note}</div>` : "") +
-    (lines.length ? `<pre>${lines.join("\n")}</pre>` : "") + "</details>";
+    (lines.length ? `<pre>${lines.map(stnLink).join("\n")}</pre>` : "") + "</details>";
   const span = (cls, t) => `<span class="${cls}">${esc(t)}</span>`;
   const S = R.status?.stations || {};
   const down = Object.values(S).filter(s => !s.ok && !s.skipped && !R.excludeSet.has(s.id.toUpperCase())).sort((a, b) => a.id < b.id ? -1 : 1);
@@ -1431,6 +1451,7 @@ function drawReport() {
   $("report").innerHTML = summary + h;
 }
 
+$("report").addEventListener("click", e => { const a = e.target.closest ? e.target.closest("a.stnl") : null; if (a) { e.preventDefault(); openStn(a.dataset.stn, a.dataset.t ? +a.dataset.t : NaN); } });
 /* ---------- click a card: open and scroll to its report section ---------- */
 $("cards").addEventListener("click", e => {
   const c = e.target.closest ? e.target.closest(".card.jump") : null;
