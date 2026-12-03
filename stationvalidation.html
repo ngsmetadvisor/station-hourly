@@ -39,13 +39,19 @@
   .tg input:checked + .sw { background: var(--ok); }
   .tg input:checked + .sw::after { left: 21px; }
   /* workflow progress */
-  #wfPanel progress { width: 100%; height: 12px; }
+  #wfPanel progress { width: 260px; height: 14px; }
+  .fprog { margin-top: 8px; padding: 6px 10px; border-left: 3px solid var(--accent); background: rgba(0,0,0,.025); border-radius: 4px; font-size: 13px; }
+  .fprog .fpbar { display: flex; align-items: center; gap: 10px; margin-top: 4px; }
+  .fhint { margin-top: 4px; }
+  .fhint:empty { display: none; }
+  .imp { font-size: 12px; color: var(--ink); background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 6px; padding: 3px 8px; display: inline-block; }
+  .wgetprog.ok #ftsTxt { color: var(--ok); } .wgetprog.fail #ftsTxt { color: var(--no); }
   #wfPanel progress.fail { accent-color: var(--no); }
   #wfPanel progress.ok { accent-color: var(--ok); }
-  #wfSteps { list-style: none; padding: 0; margin: 8px 0; font-size: 13px; columns: 2; }
+  #wfSteps { list-style: none; padding: 0; margin: 6px 0; font-size: 12px; columns: 2; }
   #wfSteps .ic { display: inline-block; width: 18px; }
   .st-success .ic { color: var(--ok); } .st-failure .ic { color: var(--no); } .st-in_progress .ic { color: var(--accent); }
-  #wfLog { font: 12px ui-monospace, Consolas, monospace; color: var(--mute); margin: 6px 0 0; padding-left: 18px; max-height: 120px; overflow: auto; }
+  #wfLog { font: 12px ui-monospace, Consolas, monospace; color: var(--mute); margin: 6px 0 0; padding-left: 18px; max-height: 90px; overflow: auto; }
   /* cards */
   .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 14px; }
   .card { background: #fff; border: 1px solid var(--line); border-left: 5px solid #9aa3b2; border-radius: 10px; padding: 10px 12px; }
@@ -73,7 +79,12 @@
   .wgetprog { display: flex; align-items: center; gap: 10px; margin-top: 8px; font-size: 13px; }
   .wgetprog progress { width: 260px; height: 14px; }
   .wgetprog.ok #wgetTxt { color: var(--ok); } .wgetprog.fail #wgetTxt { color: var(--no); }
-  .rules { margin-top: 10px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 8px; background: #fff; font-size: 13px; }
+  .rules { font-size: 13px; }
+  .modal { position: fixed; inset: 0; background: rgba(15,23,42,.45); z-index: 2000; display: flex; align-items: flex-start; justify-content: center; padding: 5vh 16px; }
+  .modal.hidden { display: none; }
+  .modal .mbox { position: relative; background: #fff; border-radius: 10px; box-shadow: 0 12px 40px rgba(0,0,0,.3); max-width: 820px; width: 100%; max-height: 90vh; overflow: auto; padding: 16px 22px; }
+  .modal .mclose { position: absolute; top: 8px; right: 10px; border: 0; background: none; font-size: 26px; line-height: 1; cursor: pointer; color: var(--mute); }
+  .modal .mclose:hover { color: var(--ink); }
   .rules ol { margin: 6px 0 6px 20px; padding: 0; } .rules li { margin: 5px 0; line-height: 1.4; }
   .rules .rn { font-weight: 700; } .rules .rx { color: var(--mute); font-size: 12px; }
   .av-sel { fill: none; stroke: var(--ink); stroke-width: 1.5; }
@@ -98,6 +109,10 @@
   /* report */
   details.rep { border-top: 1px solid var(--line); padding: 6px 0; }
   details.rep summary { cursor: pointer; font-weight: 600; }
+  .tt { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 9px; margin-left: 6px; vertical-align: 1px; white-space: nowrap; }
+  .tt.th { background: #dcfce7; color: #166534; } .tt.tf { background: #dbeafe; color: #1e40af; }
+  .tt.ta { background: #f1f5f9; color: #475569; } .tt.tv { background: #fef3c7; color: #92400e; }
+  .rephead { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; font-size: 12px; color: var(--mute); padding: 8px 10px; margin-bottom: 8px; background: #f8fafc; border: 1px solid var(--line); border-radius: 8px; line-height: 1.9; }
   details.rep pre { margin: 6px 0 0; font: 12px/1.5 ui-monospace, Consolas, monospace; white-space: pre; overflow-x: auto; max-height: 340px; }
   .c-red { color: var(--no); } .c-amb { color: var(--amber); } .c-mag { color: #b0279a; } .c-grn { color: var(--ok); } .c-mute { color: var(--mute); }
   #drop { border: 2px dashed #9aa3b2; border-radius: 10px; padding: 22px; text-align: center; background: #fafbfc; cursor: pointer; transition: .15s; }
@@ -118,6 +133,15 @@
   .clock.alert { background: var(--no); color: #fff; } .clock.alert small { color: #ffe1de; }
   .btn.fetchall { font-weight: 800; font-size: 15px; min-width: 260px; padding: 10px 18px; background: #1f9d55; border-color: #17804a; color: #fff; }
   .btn.fetchall:disabled { background: #8fcfa9; border-color: #8fcfa9; }
+  /* (2026-12-02, CN) Load all saved data - important, stands out (blue, unlike the green FETCH ALL) */
+  .btn.loadall { font-weight: 800; font-size: 15px; padding: 10px 18px; background: #2563eb; border: 2px solid #1d4ed8; color: #fff; box-shadow: 0 2px 6px rgba(37,99,235,.35); }
+  .btn.loadall:hover { background: #1d4ed8; }
+  .btn.loadall:disabled { background: #93b4f5; border-color: #93b4f5; box-shadow: none; }
+  .btn.loadall small { display: block; font-size: 11px; font-weight: 600; opacity: .9; }
+  .tleg .t0 { opacity: .55; }          /* source with 0 stations: colour still shown, greyed */
+  .btn.infob { display: inline-flex; align-items: center; gap: 6px; color: #2563eb; border-color: #93b4f5; font-weight: 600; }
+  .btn.infob .ii { width: 18px; height: 18px; border-radius: 50%; border: 2px solid #2563eb; display: inline-flex; align-items: center; justify-content: center; font: italic 700 12px Georgia, serif; }
+  .btn.infob.on { background: #2563eb; color: #fff; } .btn.infob.on .ii { border-color: #fff; }
   .btn.cellbtn { font-weight: 700; min-width: 160px; background: #e8eefc; border-color: #9db4e6; color: #1d2330; }
   .btn.ftsbtn { font-weight: 700; min-width: 160px; background: #f3ecfb; border-color: #b9a2dc; }
   .dupbox summary { cursor: pointer; } .dupids { font: 12px ui-monospace, Consolas, monospace; color: #92400e; word-spacing: 3px; }
@@ -139,6 +163,7 @@
   .card.jump:hover { box-shadow: 0 2px 8px rgba(0,0,0,.15); transform: translateY(-1px); }
   .flash { animation: flash 1.6s ease-out; }
   @keyframes flash { 0% { background: #fff3bf; } 100% { background: transparent; } }
+  .pills .pbreak { flex-basis: 100%; height: 0; }
   .pills { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; font-size: 12px; color: var(--mute); }
   .spill { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 16px; background: #e5e7eb; color: #6b7280; font-weight: 600; font-size: 13px; border: 1px solid #d1d5db; }
   .spill.jump { cursor: pointer; } .spill.jump:hover { filter: brightness(.95); outline: 2px solid rgba(0,0,0,.08); }
@@ -152,6 +177,10 @@
   .hseg { display: inline-flex; align-items: center; gap: 0; margin-right: 10px; font-size: 12px; color: var(--mute); }
   .hseg .hsel { border: 1px solid var(--line); background: #fff; padding: 3px 10px; font-size: 12px; cursor: pointer; margin-left: -1px; }
   .hseg .hsel:first-of-type { border-radius: 6px 0 0 6px; margin-left: 6px; } .hseg .hsel:last-of-type { border-radius: 0 6px 6px 0; }
+  .hsel .mdt { font-size: 10px; opacity: .75; }
+  .hseg .hdd { margin-left: 6px; font-size: 12px; padding: 3px 4px; border: 1px solid var(--line); border-radius: 6px; background: #fff; cursor: pointer; }
+  .hseg .hdd.on { background: var(--ok); border-color: var(--ok); color: #fff; font-weight: 700; }
+  .hseg .hdd option { background: #fff; color: var(--ink); font-weight: 400; }
   .hseg .hsel.on { background: var(--ok); border-color: var(--ok); color: #fff; font-weight: 700; }
   .spill.part { color: #92400e !important; border-color: #f59e0b !important; }
   .spill.part { background: #fef3c7; color: #92400e; border-color: #fcd34d; }
@@ -207,7 +236,7 @@
 <section class="panel">
   <div class="toprow">
     <div class="leftcol">
-      <div id="clock" class="clock" title="GMT-6 (fire weather DST) - the timeline, the hour labels and all times on this page use this clock"></div>
+      <div id="clock" class="clock" title="MST (UTC-7) - the time the loggers and all incoming data use. MDT (UTC-6) = MST + 1 h is shown next to it. The timeline, the hour labels and all times on this page use this clock"></div>
       <button class="btn fetchall" id="fetchAllBtn" title="One click: Fetch Campbell Sci cellular (IP loggers through the GitHub workflow), Fetch Wget (ACIS) and Fetch FTS (Elements 360) at the same time, then one check of everything. Uses the Number of days boxes. BGAN is skipped (turned off).">FETCH ALL<br><small>cellular + Wget + FTS</small></button>
       <div class="lastf" id="lastAll"></div>
       <div class="hint" id="fetchAllHint" style="margin:0"></div>
@@ -226,6 +255,17 @@
           <button class="btn bganbtn" id="bganBtn" disabled title="Fetch only the BGAN stations. Only allowed at :05, :20, :35 and :50 past the hour (2 minutes each)">Fetch BGAN</button>
           <span class="lastf" id="lastBgan"></span>
         </div>
+        <div class="hint fhint" id="rangeHint"></div>
+        <div class="hint fhint" id="bganHint"></div>
+        <!-- (2026-12-02, CN) all fetch progress lives in this box -->
+        <div class="fprog hidden" id="wfPanel">
+          <div><b>Campbell Sci cellular - GitHub run</b> <span id="wfStatus"></span> <a id="wfRunLink" href="#" target="_blank" rel="noopener" class="hidden">open run on GitHub</a></div>
+          <div class="fpbar"><progress id="wfBar" max="100" value="0"></progress> <span id="wfPct" class="c-mute"></span></div>
+          <ul id="wfSteps"></ul>
+          <ol id="wfLog"></ol>
+        </div>
+        <div class="hint fhint" id="failHint"></div>
+        <div class="fhint imp" id="impGo"></div>
         <div class="controls" style="margin-top:8px">
           <button class="btn wgetbtn" id="wgetBtn" title="Starts the Wget (ACIS) fetch workflow on GitHub. GitHub asks acis_fetch.php on orangecore.net to download the ACIS hourly FIRES files (same as the .bat) - the ACIS username, password and link stay in the PHP on the server. The files are kept on the server: finished days are never downloaded again. If GitHub fails, the page asks the server directly">Fetch Wget</button>
           <span class="lastf" id="lastWget"></span>
@@ -234,11 +274,15 @@
           </label>
         </div>
         <div class="wgetprog hidden" id="wgetProg"><progress id="wgetBar" max="100" value="0"></progress><span id="wgetTxt"></span></div>
+        <div class="hint fhint" id="wgetHint"></div>
+        <div class="fhint imp" id="impWget"></div>
         <div class="controls" style="margin-top:8px">
           <button class="btn ftsbtn" id="ftsBtn" title="Download Ftsfile.csv from Elements 360 (autocaller / FTS stations) through fts_fetch.php on orangecore.net. Kept on the server - opening the page loads the kept copy without calling Elements 360">Fetch FTS</button>
           <span class="lastf" id="lastFts"></span>
-          <span class="hint" id="ftsHint" style="margin:0"></span>
         </div>
+        <div class="wgetprog hidden" id="ftsProg"><progress id="ftsBar" max="100" value="0"></progress><span id="ftsTxt"></span></div>
+        <div class="hint fhint" id="ftsHint"></div>
+        <div class="fhint imp" id="impFts"></div>
         <details class="whatfetch">
           <summary>What each button fetches</summary>
           <table>
@@ -272,9 +316,9 @@
       <div class="grp">
         <div class="gl">2. Load / check again (no fetch)</div>
         <div class="controls">
-          <button class="btn" id="ghBtn" title="No fetch - re-read everything already saved by any computer: IP logger data (GitHub), Wget and FTS (orangecore.net), the timeline log and the missing-stations log, then check it all. Dropped files stay included. Done automatically when the page opens">Load all saved data</button>
+          <button class="btn loadall" id="ghBtn" title="No fetch - re-read everything already saved by any computer: IP logger data (GitHub), Wget and FTS (orangecore.net), the timeline log and the missing-stations log, then check it all. Dropped files stay included. Done automatically when the page opens">Load all saved data<small>everything any computer fetched or dropped</small></button>
           <button class="btn" id="procBtn" title="Run the checks again on the data you last used (GitHub or dropped files), e.g. after changing the days or stations to remove">Re-process (no new fetch)</button>
-          <button class="btn" id="rulesBtn" title="Show every automatic correction and flag, in the order they are applied">Correction rules</button>
+          <button class="btn infob" id="rulesBtn" title="Correction rules - opens a pop-up with every automatic correction and flag, in the order they are applied" aria-label="Correction rules"><span class="ii">i</span> Correction rules</button>
           <button class="btn danger" id="clearAllBtn" title="Clear everything loaded on this page: fetched/GitHub data, dropped files, timeline and report (nothing on GitHub is deleted)">Clear all data</button>
         </div>
       </div>
@@ -292,7 +336,7 @@
             <input type="text" id="exclude" placeholder="Enter = keep all">
           </label>
           <button class="btn export" id="exportBtn" disabled title="All rules applied (see Correction rules), only the days set in Export days above (same as the timeline). master.csv columns A-O, no header. File: master_processed_<date>_<time>.csv">Export processed data</button>
-          <button class="btn export" id="exportTodayBtn" disabled title="Processed data, only today's rows from 06:00 GMT-6 onward. File: master_processed_<date>_from06.csv">Export processed, today from 06:00</button>
+          <button class="btn export" id="exportTodayBtn" disabled title="Processed data, only today's rows from 06:00 MST (07:00 MDT) onward. File: master_processed_<date>_from06.csv">Export processed, today from 06:00</button>
           <button class="btn" id="exportRawBtn" disabled title="Original data: exactly as received - no corrections at all (no zero-record removal, interpolation, calm wind, rounding fix, wind direction fill or 06:00 max/min). Only duplicate station-hours and the Stations to remove are left out. Same master.csv columns, sorted by station and time. File: master_original_<date>_<time>.csv">Export original data</button>
         </div>
       </div>
@@ -328,22 +372,11 @@
     <div class="hint" style="margin-top:4px">stationIP.csv, without the stations in the BGAN list - the loggers Fetch Campbell Sci cellular calls.</div>
     <div class="lsbox" id="lsIp"></div></details>
   <div class="hint" id="lsDup" style="margin-top:6px"></div>
-  <div class="rules hidden" id="rulesBox"></div>
   <div class="pills" id="srcPills"></div>
-  <div class="hint" id="wgetHint"></div>
-  <div class="hint" id="failHint"></div>
-  <div class="hint" id="bganHint"></div>
-  <div class="hint" id="rangeHint"></div>
   <div class="hint" id="howHint"></div>
 </section>
 
 
-<section class="panel hidden" id="wfPanel">
-  <h2>GitHub workflow <span class="count" id="wfStatus"></span> <a id="wfRunLink" href="#" target="_blank" rel="noopener" class="hidden" style="font-size:12px">open run on GitHub</a></h2>
-  <progress id="wfBar" max="100" value="0"></progress> <span id="wfPct" class="c-mute" style="font-size:12px"></span>
-  <ul id="wfSteps"></ul>
-  <ol id="wfLog"></ol>
-</section>
 
 <div id="out" class="hidden">
   <div class="cards" id="cards"></div>
@@ -360,8 +393,8 @@
     </div>
     <div class="availbox" id="availBox"></div>
     <div class="legend">
-      <span><span class="swc" style="background:rgba(245,158,11,.25);outline:1.5px solid #f59e0b"></span>06:00 and 12:00 GMT-6 (the daily check hours)</span>
-      <span><span class="swc" style="background:#d33a2f;width:3px"></span>Now (GMT-6 clock)</span>
+      <span><span class="swc" style="background:rgba(245,158,11,.25);outline:1.5px solid #f59e0b"></span>06:00 and 12:00 MST (07:00 / 13:00 MDT) - the daily check hours</span>
+      <span><span class="swc" style="background:#d33a2f;width:3px"></span>Now (MST clock)</span>
       <span><span class="swc" style="background:var(--ok)"></span>All values received (F, G, H, I) - loaded now</span>
       <span><span class="swc" style="background:rgba(31,157,85,.32)"></span>Seen before (saved log, any computer) - not in the data loaded now</span>
       <span><span class="swc" style="background:#f6f7f9;outline:1px solid #dde1e7"></span>Never seen (station list, no data)</span>
@@ -401,11 +434,11 @@
 
 <section class="panel" id="msPanel" style="margin-top:24px;border-top:4px solid #1d2330">
   <h2>Daily missing / broken stations <span class="count" id="msListInfo">loading station list...</span></h2>
-  <div class="hint" style="margin:0 0 8px">A station counts as <b>seen</b> on a day if it has data at <b>06:00 or 12:00 GMT-6</b> in anything loaded on this page
+  <div class="hint" style="margin:0 0 8px">A station counts as <b>seen</b> on a day if it has data at <b>06:00 or 12:00 MST</b> (07:00 / 13:00 MDT) in anything loaded on this page
     (GitHub logger data or dropped CSVs - checked automatically) or is in a <b>FIRES export</b> dropped below - from any computer. Seen stations are never missing or broken for that day.
     A station not seen for more than <span id="msBrokenDays"></span> checked days in a row is <b>BROKEN</b>. The station list and the log are kept on the server (<code>missing_log.php</code>), shared by all computers.</div>
   <div class="controls" style="margin:0 0 8px;gap:18px">
-    <label class="tg" title="Count stations seen at 06:00 / 12:00 GMT-6 in the data loaded on this page (logger, Wget, FTS, dropped CSVs) - from any computer"><input type="checkbox" id="msUseAuto" checked><span class="sw"></span>Auto check (06 / 12 from loaded data)</label>
+    <label class="tg" title="Count stations seen at 06:00 / 12:00 MST (07:00 / 13:00 MDT) in the data loaded on this page (logger, Wget, FTS, dropped CSVs) - from any computer"><input type="checkbox" id="msUseAuto" checked><span class="sw"></span>Auto check (06 / 12 from loaded data)</label>
     <label class="tg" title="Count stations in the FIRES export dropped below"><input type="checkbox" id="msUseManual" checked><span class="sw"></span>Manual check (FIRES export)</label>
   </div>
   <div id="msDrop" class="msdrop">
@@ -424,6 +457,12 @@
 </section>
 
 </main>
+<!-- (2026-12-02, CN) correction rules pop-up, opened by the (i) button -->
+<div class="modal hidden" id="rulesModal" role="dialog" aria-modal="true" aria-label="Correction rules">
+  <div class="mbox"><button class="mclose" id="rulesClose" title="Close (Esc)" aria-label="Close">&times;</button>
+    <h2 style="margin:0 0 6px">Correction rules</h2>
+    <div class="rules" id="rulesBox"></div></div>
+</div>
 
 <script>
 (function () {
@@ -433,7 +472,9 @@ const DEFAULT_BGAN = "AWA BHA C1 F1 F3 GFA HRA L3 LGA MPA PDA POA R2 S2 SEA WAA"
 const LOGGER_TIMEOUT = 20, BGAN_TIMEOUT = 45;                     // seconds to wait for a logger
 const BGAN_MINUTES = [5, 20, 35, 50];   // BGAN stations may only be called in these minutes past the hour...
 const BGAN_WINDOW_LEN = 2;              // ...and this many minutes after (05-06, 20-21, 35-36, 50-51)
-const LOGGER_UTC_OFFSET = -6;           // all times on this page are GMT-6 (fire weather DST); the workflow saves logger data in GMT-6 too
+const LOGGER_UTC_OFFSET = -7;           // (2026-12-02, CN) all times on this page are MST (UTC-7) - the loggers and all incoming data use MST; the workflow saves logger data in MST too
+const mdtH = hh => pad2((+hh + 1) % 24) + ":00 MDT";              // MDT = MST + 1 h, shown next to MST hours
+const hMS = hh => `${hh}:00 MST (${mdtH(hh)})`;
 const TOKEN_PHP = "trigger_action.php";     // same folder as this page; adds the GitHub token (kept in trigger_config.php on the server)
 const REPO      = "ngsmetadvisor/station-hourly";
 const WF_FILE   = "station_hourly.yml";
@@ -511,11 +552,11 @@ function tick() {
     const nTxt = `${pad2(nl.getUTCHours())}:${pad2(nl.getUTCMinutes())}`;     // shown in logger time, like the clock
     if (toGo <= 120000) cls = toGo <= 30000 ? "alert" : "warn";
     btnTxt = toGo <= 120000 ? `BGAN opens in ${mmss(toGo)}` : `Fetch BGAN (next ${nTxt})`;
-    hint = `BGAN stations are only fetched with the Fetch BGAN button, at :05, :20, :35 and :50 (2 minutes each). Next window ${nTxt} GMT-6 (in ${mmss(toGo)}).`;
+    hint = `BGAN stations are only fetched with the Fetch BGAN button, at :05, :20, :35 and :50 (2 minutes each). Next window ${nTxt} MST (in ${mmss(toGo)}).`;
   }
   const c = $("clock");
   c.className = "clock " + cls;
-  c.innerHTML = `${pad2(lg.getUTCHours())}:${pad2(lg.getUTCMinutes())}:${pad2(lg.getUTCSeconds())}<small>GMT-6 &middot; ${MONTHS[lg.getUTCMonth()]} ${lg.getUTCDate()}</small>`;
+  c.innerHTML = `${pad2(lg.getUTCHours())}:${pad2(lg.getUTCMinutes())}:${pad2(lg.getUTCSeconds())}<small>MST &middot; ${MONTHS[lg.getUTCMonth()]} ${lg.getUTCDate()} &middot; ${pad2((lg.getUTCHours() + 1) % 24)}:${pad2(lg.getUTCMinutes())} MDT</small>`;
   const b = $("bganBtn");
   b.textContent = BGAN_DISABLED ? btnTxt.replace(/^Fetch BGAN/, "BGAN") + " (off)" : btnTxt;
   b.disabled = BGAN_DISABLED || !open || busy;
@@ -525,7 +566,8 @@ function tick() {
   $("bganHint").innerHTML = hint;
 }
 tick(); setInterval(tick, 1000);
-setInterval(() => { try { drawPills(); } catch (e) {} }, 60000);
+setInterval(() => { try { if (document.activeElement?.classList?.contains("hdd")) return; const t = pillTarget();
+  if (R && lastTgt !== null && t !== lastTgt) { drawCards(); drawReport(); } else drawPills(); lastTgt = t; } catch (e) {} }, 60000);   // not while the hour list is open   // not while the hour list is open
 $("bganReset").addEventListener("click", () => { $("bgan").value = DEFAULT_BGAN; store.set("stationHourlyBgan", DEFAULT_BGAN); drawPills(); });
 const DEFAULT_CAMPBELL = "AOA ASA DLA EUA HZA HOA JCA PEA RCA TCA XSA";     // other agencies' Campbell Sci stations
 $("campList").value = store.get("stationHourlyCampbell", DEFAULT_CAMPBELL) || DEFAULT_CAMPBELL;
@@ -550,7 +592,7 @@ $("howHint").innerHTML = `<b>Fetch Campbell Sci cellular</b> starts the <b>Stati
 /* ---------- workflow ---------- */
 function wfSay(m) {
   $("wfStatus").textContent = m;
-  const li = document.createElement("li"); li.textContent = new Date().toLocaleTimeString() + "  " + m; $("wfLog").appendChild(li);
+  const li = document.createElement("li"); li.textContent = new Date(loggerNow()).toISOString().slice(11, 19) + " MST  " + m; $("wfLog").appendChild(li);
   $("wfLog").scrollTop = 1e6;
 }
 function wfBar(p, cls) { $("wfBar").value = p; $("wfBar").className = cls || ""; $("wfPct").textContent = Math.round(p) + "%"; }
@@ -899,7 +941,7 @@ function drawTimeline() {
   // map station -> hour index -> row
   const at = new Map();
   for (const r of R.rows) if (r.ok) { let m = at.get(r.stn); if (!m) { m = new Map(); at.set(r.stn, m); } m.set(Math.round((r.t - R.tMin) / H), r); }
-  // The grid runs up to the hour now being recorded on the GMT-6 clock: the last column is that
+  // The grid runs up to the hour now being recorded on the MST clock: the last column is that
   // in-progress hour (empty), and hours after the last fetch show as "not fetched yet".
   const lgNow = loggerNow();
   const doneH = Math.floor(lgNow / H) * H;          // last complete record, e.g. 13:00 at 13:39
@@ -955,7 +997,7 @@ function drawTimeline() {
       g += `<line class="ch-major" x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="0" y2="${Ht}"/>`;
       prevDay = day;
     }
-    const hr = d.getUTCHours(), key = hr === 6 || hr === 12;     // the 06 and 12 GMT-6 check hours
+    const hr = d.getUTCHours(), key = hr === 6 || hr === 12;     // the 06 and 12 MST check hours
     const xc = (x + cw / 2).toFixed(1);
     if (key) {
       g += `<rect class="av-key" x="${x.toFixed(1)}" y="0" width="${cw.toFixed(1)}" height="${Ht}"/>`;
@@ -970,7 +1012,7 @@ function drawTimeline() {
     top += `<rect class="av-ok" x="${(x + 0.5).toFixed(1)}" y="${(42 - bh).toFixed(1)}" width="${Math.max(0.5, cw - 1).toFixed(1)}" height="${bh.toFixed(1)}"/>`;
     if (sh) top += `<rect class="av-sn" x="${(x + 0.5).toFixed(1)}" y="${(42 - bh - sh).toFixed(1)}" width="${Math.max(0.5, cw - 1).toFixed(1)}" height="${sh.toFixed(1)}"/>`;
   }
-  // "now" line on the GMT-6 clock (the hour being recorded is the column ending at that time)
+  // "now" line on the MST clock (the hour being recorded is the column ending at that time)
   if (live) {
     const xn = mL + ((lgNow - R.tMin) / H + 1 - c0) * cw;      // inside the column of the hour being recorded (17:48 -> in the 18 column)
     if (xn > mL && xn < W - mR) {
@@ -988,7 +1030,7 @@ function drawTimeline() {
   const lastDataI = Math.round((R.tMax - R.tMin) / H);
   const nfH = live ? Math.max(0, Math.round((doneH - R.tMax) / H)) : 0;
   $("availCount").innerHTML = live
-    ? `Now ${fmtT(lgNow).slice(0, 11)}${pad2(new Date(lgNow).getUTCHours())}:${pad2(new Date(lgNow).getUTCMinutes())} (GMT-6) - recording ${fmtT(nowRec).slice(11)} &nbsp;|&nbsp; latest data ${fmtT(R.tMax)}: ${counts[lastDataI]} of ${nS} stations` +
+    ? `Now ${fmtT(lgNow).slice(0, 11)}${pad2(new Date(lgNow).getUTCHours())}:${pad2(new Date(lgNow).getUTCMinutes())} MST (${pad2((new Date(lgNow).getUTCHours() + 1) % 24)}:${pad2(new Date(lgNow).getUTCMinutes())} MDT) - recording ${fmtT(nowRec).slice(11)} &nbsp;|&nbsp; latest data ${fmtT(R.tMax)}: ${counts[lastDataI]} of ${nS} stations` +
       (nfH > 0 ? ` &nbsp;|&nbsp; <b class="c-amb">${nfH} h not fetched yet - press Fetch Campbell Sci cellular</b>` : ` &nbsp;|&nbsp; <span class="c-grn">up to date</span>`)
     : `Latest hour ${fmtT(R.tMax)}: ${counts[nT - 1]} of ${nS} stations with data`;
   grid = { list, at, mL, cw, RHt, nT, W, c0 };
@@ -1094,7 +1136,7 @@ function drawDetail() {
 }
 
 function drawSources() {
-  const D = dataCount();
+  const D = dataCount("all");        // the source table: all loaded data, any hour
   const rng = s => isFinite(s.first) ? `${fmtT(s.first)} -> ${fmtT(s.last)}` : "no readable times";
   const S = R.status?.stations || {};
   const called = Object.values(S).filter(s => !s.skipped).length, answered = Object.values(S).filter(s => s.ok).length;
@@ -1134,9 +1176,27 @@ $("srcLine").addEventListener("click", e => {
   setTimeout(() => URL.revokeObjectURL(b.href), 5000);
 });
 
+// (2026-12-02, CN) under each fetch button: how much of its data is in the system now (stations, hourly rows, time span)
+function drawImport() {
+  const show = (id, kinds, label) => {
+    const el = $(id); if (!el) return;
+    const ss = R ? R.srcStats.filter(x => kinds.includes(x.kind)) : [];
+    if (!ss.length) { el.innerHTML = ""; return; }
+    const st = new Set(), wd = new Set(); let rows = 0, a = Infinity, b = -Infinity;
+    ss.forEach(x => { rows += x.rows; x.stns.forEach(i => st.add(i)); x.withData.forEach(i => wd.add(i)); if (x.first < a) a = x.first; if (x.last > b) b = x.last; });
+    const hrs = isFinite(a) ? Math.round((b - a) / H) + 1 : 0;
+    el.innerHTML = `<b>In the system (${label}):</b> <b>${wd.size}</b> stations with data` + (st.size > wd.size ? ` (${st.size} in the file${ss.length > 1 ? "s" : ""})` : "") +
+      ` &middot; <b>${rows.toLocaleString()}</b> hourly rows` +
+      (isFinite(a) ? ` &middot; <b>${hrs}</b> hours: ${fmtT(a)} &rarr; ${fmtT(b)} MST` + (b > loggerNow() + H ? ` <span class="c-red" title="Some rows are stamped after the current MST time - a station clock is probably wrong (e.g. set to UTC)">(ahead of now - check the clock of a station)</span>` : "") : "");
+  };
+  show("impGo", ["github"], "Campbell Sci cellular, GitHub");
+  show("impWget", ["wget"], "Wget");
+  show("impFts", ["fts"], "FTS");
+}
 function drawCards() {
   if (R && R.status) lastStatus = R.status;
   drawPills();
+  drawImport();
   drawLastFetch();
   drawSources();
   const S = R.status?.stations || {};
@@ -1147,17 +1207,17 @@ function drawCards() {
   // each card jumps to its section of the report (or to the source table) when clicked
   const card = (cls, n, l, jump, tip) => `<div class="card ${cls} jump" data-jump="${esc(jump || "#srcPanel")}" title="${esc((tip ? tip + "\n\n" : "") + "Click to go to the details")}"><div class="n">${n}</div><div class="l">${l}</div></div>`;
   const ipN = ipList ? [...ipList.keys()].filter(id => !R.excludeSet.has(id)).length : 0;
-  const tipLog = `${answered} of ${called.length} loggers answered in the last GitHub fetch (${R.status?.fetched_at ? new Date(Date.parse(R.status.fetched_at) - 6 * H).toISOString().slice(0, 16).replace("T", " ") : "-"} GMT-6).\n` +
+  const tipLog = `${answered} of ${called.length} loggers answered in the last GitHub fetch (${R.status?.fetched_at ? new Date(Date.parse(R.status.fetched_at) + LOGGER_UTC_OFFSET * H).toISOString().slice(0, 16).replace("T", " ") : "-"} MST).\n` +
     `Loggers = the stations in stationIP.csv that GitHub calls by IP${R.status?.bgan === false || BGAN_DISABLED ? " (BGAN stations are not called)" : ""}. ` +
     `A logger that did not answer keeps its data from earlier fetches - so "stations with data" can be higher than this number.`;
-  const tipData = D.listed ? `${D.withData.length} of the ${D.listed.length} stations in the ${D.ref} have at least one real (not interpolated) value in the data loaded now.\n` +
+  const tipData = D.listed ? `${D.withData.length} of the ${D.listed.length} stations in the ${D.ref} have a real (not interpolated) value at ${hMS(pillTarget())} today (the Check hour).\n` +
     (D.ref === "stationIP.csv" ? `Only logger data is loaded, so the list is stationIP.csv (${ipN} loggers).` :
       `Wget or dropped files are loaded, so the list is stations.csv + stationIP.csv (all stations).`) +
     `\n${D.missing.length} have no data` + (D.extra.length ? `; ${D.extra.length} stations with data are not in the list (${D.extra.slice(0, 12).join(", ")}${D.extra.length > 12 ? " ..." : ""})` : "") + "." : "";
   $("cards").innerHTML =
     (called.length ? card(answered === called.length ? "ok" : "am", `${answered} / ${called.length}`, "loggers answered (last fetch)", "LOGGERS NOT ANSWERING", tipLog)
                    : card("", lastSource !== "github" ? dropped.length : "-", lastSource !== "github" ? "files dropped" : "loggers answered", "#srcPanel")) +
-    (D.listed ? card(D.withData.length === D.listed.length ? "ok" : "am", `${D.withData.length} / ${D.listed.length}`, `stations with data (of ${D.ref})`, "STATIONS WITH DATA", tipData)
+    (D.listed ? card(D.withData.length === D.listed.length ? "ok" : "am", `${D.withData.length} / ${D.listed.length}`, `stations with data at ${pillTarget()}:00 (of ${D.ref})`, "STATIONS WITH DATA", tipData)
               : card("ok", D.has.size, "stations with data", "#srcPanel")) +
     (D.extra.length ? card("am", D.extra.length, `with data but not in ${D.ref}`, "WITH DATA BUT NOT IN") : "") +
     card("in", R.interpCells, `cells interpolated (${R.added} hours added)`, "MISSING HOURS INTERPOLATED") +
@@ -1201,20 +1261,24 @@ function drawReport() {
   const partialF = Object.values(S).filter(s => s.ok && s.missingFields && s.missingFields.length);
   const ig = groupGaps(R.interpEv), eg = groupGaps(R.edgeEv), bg = groupGaps(brokenInView());
   const bStns = [...new Set(bg.map(x => x.stn))];
+  const hh = pillTarget(), today = ymd(todayNaive());
+  const lfT = R.status?.fetched_at ? new Date(Date.parse(R.status.fetched_at) + LOGGER_UTC_OFFSET * H).toISOString().slice(0, 16).replace("T", " ") : "";
+  const T = (txt, cls) => ` <span class="tt ${cls || ""}">${txt}</span>`;
+  const tHour = T(`${hMS(hh)} today`, "th"), tFetch = T(lfT ? `last fetch ${lfT} MST` : "last fetch -", "tf"), tAll = T("all loaded data", "ta");
   let h = "";
-  h += `<div class="c-mute" style="font-size:12px">${lastSource === "drop" ? "Source: dropped files" : "Last fetch: " + esc(R.status?.fetched_at || "-") + " (UTC)" + (lastSource === "both" ? " + dropped files" : "")} &nbsp;|&nbsp; data checked ${fmtT(R.tMin)} -> ${fmtT(R.tMax)}</div>`;
+  h += `<div class="c-mute" style="font-size:12px">${lastSource === "drop" ? "Source: dropped files" : "Last fetch: " + esc(R.status?.fetched_at || "-") + " (UTC)" + (lastSource === "both" ? " + dropped files" : "")} &nbsp;|&nbsp; data checked ${fmtT(R.tMin)} -> ${fmtT(R.tMax)} MST</div>`;
   const D = dataCount();
   if (D.listed) {
-    h += sec(`STATIONS WITH DATA: ${D.withData.length} of ${D.listed.length} in ${D.ref} - ${D.missing.length} with no data`, D.missing.length ? "c-red" : "c-grn",
+    h += sec(`STATIONS WITH DATA: ${D.withData.length} of ${D.listed.length} in ${D.ref} - ${D.missing.length} with no data${tHour}`, D.missing.length ? "c-red" : "c-grn",
       D.missing.map(id => span("c-red", `${id.padEnd(5)} ${D.names.get(id) || ""}${S[id]?.skipped ? "   (BGAN - not called)" : S[id] && !S[id].ok ? "   (" + (S[id].error || "no answer") + ")" : ""}`)), D.missing.length > 0,
-      "A station counts as having data if at least one hour has a value in F, G, H or I (before interpolation).");
-    if (D.extra.length) h += sec(`WITH DATA BUT NOT IN ${D.ref.toUpperCase()}: ${D.extra.length}`, "c-amb", [D.extra.join("  ")], false);
+      `A station counts as having data if its ${hMS(hh)} row today has a value in F, G, H or I (before interpolation). Change the hour with Check hour above.`);
+    if (D.extra.length) h += sec(`WITH DATA BUT NOT IN ${D.ref.toUpperCase()}: ${D.extra.length}${tHour}`, "c-amb", [D.extra.join("  ")], false);
   }
   // which stations came from which fetch / source (rows with real values, before interpolation)
   {
     const bySrc = {}, files = {}, stnSrc = new Map();
     for (const r of R.rows) {
-      if (!r.ok || !r.orig || !r.orig.some(Boolean)) continue;
+      if (!r.ok || !r.orig || !r.orig.some(Boolean) || !atCheckHour(r, hh, today)) continue;     // at the check hour today
       const k = srcKind(r), id = r.stn.toUpperCase();
       (bySrc[k] || (bySrc[k] = new Set())).add(id);
       if (r.grp && r.grp.startsWith("drop:")) (files[k] || (files[k] = new Set())).add(r.grp.slice(5) === "wget_data_server.csv" ? "Fetch Wget (server)" : r.grp.slice(5));
@@ -1251,8 +1315,8 @@ function drawReport() {
       const rest = [...noData].filter(id => !placed.has(id)).sort();
       if (rest.length) lines.push(span("c-mute", `  ${"Not in any source list".padEnd(18)} ${String(rest.length).padStart(3)}  (in the station list, but no fetch or file is expected to carry them)`), ...wrap(rest).map(l => span("c-mute", l)));
     }
-    h += sec(`STATIONS BY SOURCE: ${Object.entries(bySrc).map(([k, v]) => (SOURCES.find(x => x.key === k)?.label || k) + " " + v.size).join(", ") || "none"}`, "", lines, true,
-      "Which fetch each station's data came from in the data loaded now. IP = Campbell Sci loggers read by the GitHub workflow; BGAN = stations in the BGAN list; Wget = ACIS (Fetch Wget or a wget_data file); FTS = fts*.csv; Campbell (other) = any other dropped CSV.");
+    h += sec(`STATIONS BY SOURCE: ${Object.entries(bySrc).map(([k, v]) => (SOURCES.find(x => x.key === k)?.label || k) + " " + v.size).join(", ") || "none"}${tHour}`, "", lines, true,
+      `Stations with data at ${hMS(hh)} today, by the fetch it came from (WAITING = no data at that hour). ` + "Which fetch each station's data came from in the data loaded now. IP = Campbell Sci loggers read by the GitHub workflow; BGAN = stations in the BGAN list; Wget = ACIS (Fetch Wget or a wget_data file); FTS = fts*.csv; Campbell (other) = any other dropped CSV.");
   }
   // BGAN result: one line per BGAN station from the last BGAN fetch
   const bl = [...bganSet()].sort();
@@ -1266,60 +1330,64 @@ function drawReport() {
       if (s.skipped) return span("c-mute", `${id.padEnd(5)} ${(s.name || "").padEnd(26)} not called yet`);
       return span("c-red", `${id.padEnd(5)} ${(s.name || "").padEnd(26)} FAILED  ${s.error}`);
     });
-    h += sec(`BGAN STATIONS: ${bOk.length} OK, ${bFail.length} failed, ${bNot.length} not called - last BGAN fetch ${when}`,
+    h += sec(`BGAN STATIONS: ${bOk.length} OK, ${bFail.length} failed, ${bNot.length} not called - last BGAN fetch ${when}${T("last BGAN fetch", "tf")}`,
       bFail.length ? "c-red" : bOk.length ? "c-grn" : "c-mute", lines, true);
   }
-  h += sec(`LOGGERS NOT ANSWERING: ${down.length}`, "c-red", down.map(s => span("c-red", `${s.id.padEnd(5)} ${(s.name || "").padEnd(28)} ${s.error}${s.lastGood ? "   - saved data up to " + s.lastGood + " kept" : ""}${s.bgan ? "   (BGAN)" : ""}`)), down.length > 0,
+  h += sec(`LOGGERS NOT ANSWERING: ${down.length}${tFetch}`, "c-red", down.map(s => span("c-red", `${s.id.padEnd(5)} ${(s.name || "").padEnd(28)} ${s.error}${s.lastGood ? "   - saved data up to " + s.lastGood + " kept" : ""}${s.bgan ? "   (BGAN)" : ""}`)), down.length > 0,
     "A logger that does not answer does not change anything saved on GitHub: its earlier hours stay in the data." + (R.status?.keptCells ? ` Last fetch: ${R.status.keptCells} saved values were kept where a logger returned blanks.` : ""));
   const retried = Object.values(S).filter(s => s.ok && s.attempts > 1).sort((a, b) => a.id < b.id ? -1 : 1);
-  h += sec(`ANSWERED ON A RETRY: ${retried.length}`, retried.length ? "c-amb" : "", retried.map(s => span("c-amb", `${s.id.padEnd(5)} ${(s.name || "").padEnd(28)} answered on try ${s.attempts}`)), false,
+  h += sec(`ANSWERED ON A RETRY: ${retried.length}${tFetch}`, retried.length ? "c-amb" : "", retried.map(s => span("c-amb", `${s.id.padEnd(5)} ${(s.name || "").padEnd(28)} answered on try ${s.attempts}`)), false,
     "Loggers that failed are tried up to 2 more times, 10 seconds apart (BGAN stations are never retried, and read at most 26 records, to keep the satellite bill small). Those that never answered are listed above with \"(after 3 tries)\".");
   const skipWhy = Object.values(S).find(s => s.skipped)?.error || "";
-  h += sec(`BGAN STATIONS NOT CALLED: ${skippedB.length}`, "c-mute", skippedB.length ? [skippedB.join("  ")] : [], false,
+  h += sec(`BGAN STATIONS NOT CALLED: ${skippedB.length}${tFetch}`, "c-mute", skippedB.length ? [skippedB.join("  ")] : [], false,
     (skipWhy.includes("window") ? "The run was outside the :05 / :20 / :35 / :50 BGAN call window." : "Turn on \"Call BGAN stations\" to include them.") +
     (listedB.length && Object.keys(S).length ? ` In your BGAN list but not in stationIP.csv: ${esc(listedB.join(", "))}.` : ""));
   const ipFlags = Object.values(S).filter(s => s.flags && s.flags.length).sort((a, b) => a.id < b.id ? -1 : 1);
-  h += sec(`STATIONIP.CSV CHECKS: ${ipFlags.length} station(s)`, ipFlags.length ? "c-amb" : "", ipFlags.flatMap(s => s.flags.map(fl => span("c-amb", `${s.id.padEnd(5)} ${fl}`))), ipFlags.length > 0,
+  h += sec(`STATIONIP.CSV CHECKS: ${ipFlags.length} station(s)${tFetch}`, ipFlags.length ? "c-amb" : "", ipFlags.flatMap(s => s.flags.map(fl => span("c-amb", `${s.id.padEnd(5)} ${fl}`))), ipFlags.length > 0,
     "The IP Address column in stationIP.csv is always the one used. Fix the CSV if the IP shown here is wrong.");
-  if (partialF.length) h += sec(`LOGGERS MISSING SOME FIELDS: ${partialF.length}`, "c-amb", partialF.map(s => span("c-amb", `${s.id.padEnd(5)} ${s.missingFields.join(", ")}`)), false);
-  h += sec(`06:00 MAX/MIN FILLED: ${R.fillList.length} rows (${R.tCells} T cells, ${R.rhCells} RH cells)`, "", R.fillList.sort(byK).map(x => span(x.partial ? "c-mag" : "", x.msg + (x.partial ? "   <- partial" : ""))), false,
+  if (partialF.length) h += sec(`LOGGERS MISSING SOME FIELDS: ${partialF.length}${tFetch}`, "c-amb", partialF.map(s => span("c-amb", `${s.id.padEnd(5)} ${s.missingFields.join(", ")}`)), false);
+  h += sec(`06:00 MAX/MIN FILLED: ${R.fillList.length} rows (${R.tCells} T cells, ${R.rhCells} RH cells)${tAll}`, "", R.fillList.sort(byK).map(x => span(x.partial ? "c-mag" : "", x.msg + (x.partial ? "   <- partial" : ""))), false,
     `Window = 07:00 day before -> this 06:00. Only empty L/M/N/O cells are filled. 06:00 rows: ${R.sixRows}, partial windows: ${R.partial}, unfinished (not filled): ${R.unfinished}.`);
-  h += sec(`CALM WIND: ${R.calmList.length} rows`, "", R.calmList.sort(byK).map(x => esc(x.msg)), false, "Wind speed I below 0.5 is set to 0. Wind direction H is kept.");
+  h += sec(`CALM WIND: ${R.calmList.length} rows${tAll}`, "", R.calmList.sort(byK).map(x => esc(x.msg)), false, "Wind speed I below 0.5 is set to 0. Wind direction H is kept.");
   const dNo = R.dirList.filter(x => x.noPrev).length;
-  h += sec(`WIND DIRECTION FILLED (wind speed but no direction): ${R.dirList.length - dNo} rows${dNo ? `, ${dNo} left blank` : ""}`, dNo ? "c-amb" : "",
+  h += sec(`WIND DIRECTION FILLED (wind speed but no direction): ${R.dirList.length - dNo} rows${dNo ? `, ${dNo} left blank` : ""}${tAll}`, dNo ? "c-amb" : "",
     R.dirList.slice().sort(byK).map(x => span(x.noPrev ? "c-amb" : "", x.msg)), false,
     `Direction could not be interpolated (e.g. the last hour). Speed below ${DIR_FILL_SPEED}: direction 0. Speed ${DIR_FILL_SPEED} or more: the previous hour's direction.`);
-  h += sec(`ROUNDING ISSUES FIXED: ${R.fixes.length} (T: ${R.tFix}, RH: ${R.rhFix})`, R.fixes.length ? "c-amb" : "", R.fixes.sort(byK).map(x => span(x.big ? "c-mag" : "", x.msg + (x.big ? `   <- off by more than ${BIG_FIX}, check` : ""))), false,
+  h += sec(`ROUNDING ISSUES FIXED: ${R.fixes.length} (T: ${R.tFix}, RH: ${R.rhFix})${tAll}`, R.fixes.length ? "c-amb" : "", R.fixes.sort(byK).map(x => span(x.big ? "c-mag" : "", x.msg + (x.big ? `   <- off by more than ${BIG_FIX}, check` : ""))), false,
     "An hourly value (F = T, G = RH) was outside the max/min on its own row, so it was set to that limit.");
   const ex = [...R.excludeSet].sort();
-  h += sec(`STATIONS SCREENED OUT: ${ex.length ? ex.length : "none"}`, "", ex.map(s => R.exCount[s] ? `${s.padEnd(5)} ${R.exCount[s]} rows removed` : span("c-mag", `${s.padEnd(5)} not found in the data - check the spelling`)), false);
+  h += sec(`STATIONS SCREENED OUT: ${ex.length ? ex.length : "none"}${tAll}`, "", ex.map(s => R.exCount[s] ? `${s.padEnd(5)} ${R.exCount[s]} rows removed` : span("c-mag", `${s.padEnd(5)} not found in the data - check the spelling`)), false);
   h += `<div style="margin-top:10px;font-weight:700">PERFORMANCE REPORT</div>`;
-  h += sec(`MISSING HOURS INTERPOLATED (gaps of ${MAX_GAP} h or less): ${ig.length} gaps, ${R.interpCells} cells, ${R.added} rows added`, "", ig.map(x => esc(gapLine(x))), false,
+  h += sec(`MISSING HOURS INTERPOLATED (gaps of ${MAX_GAP} h or less): ${ig.length} gaps, ${R.interpCells} cells, ${R.added} rows added${tAll}`, "", ig.map(x => esc(gapLine(x))), false,
     "Straight line between the hours either side (wind direction the short way round the compass).");
-  h += sec(`MISSING, NOT INTERPOLATED (${MAX_GAP} h or less, at the start/end of the data): ${eg.length} gaps`, "", eg.map(x => esc(gapLine(x))), false,
+  h += sec(`MISSING, NOT INTERPOLATED (${MAX_GAP} h or less, at the start/end of the data): ${eg.length} gaps${tAll}`, "", eg.map(x => esc(gapLine(x))), false,
     "No value on one side to interpolate from - often just the latest hour not reported yet.");
   const zStns = [...new Set(R.zeroList.map(x => x.stn))].sort();
-  h += sec(`ZERO RECORDS - BROKEN STATION (T = 0, RH = 0, wind = 0): ${R.zeroList.length} rows removed, ${zStns.length} station(s)${zStns.length ? ": " + zStns.join(", ") : ""}`,
+  h += sec(`ZERO RECORDS - BROKEN STATION (T = 0, RH = 0, wind = 0): ${R.zeroList.length} rows removed, ${zStns.length} station(s)${zStns.length ? ": " + zStns.join(", ") : ""}${tAll}`,
     R.zeroList.length ? "c-red" : "", R.zeroList.slice().sort(byK).map(x => span("c-red", x.msg)), R.zeroList.length > 0,
     "These rows are taken out of master.csv and are not filled by interpolation.");
   const eStns = [...new Set(R.emptyList.map(x => x.stn))].sort();
-  h += sec(`EMPTY RECORDS REMOVED (no T, RH or wind speed): ${R.emptyList.length} rows, ${eStns.length} station(s)`,
+  h += sec(`EMPTY RECORDS REMOVED (no T, RH or wind speed): ${R.emptyList.length} rows, ${eStns.length} station(s)${tAll}`,
     R.emptyList.length ? "c-red" : "", R.emptyList.slice().sort(byK).map(x => span("c-red", x.msg)), false,
     "Rows with no temperature, RH and wind speed (often the latest hour, not reported yet) are taken out of master.csv.");
-  h += sec(`SUSPECTED BROKEN STATIONS (more than ${MAX_GAP} h missing, ${viewLabel()}): ${bStns.length} station(s)`, bStns.length ? "c-red" : "", bg.map(x => span("c-red", gapLine(x))), bStns.length > 0,
+  h += sec(`SUSPECTED BROKEN STATIONS (more than ${MAX_GAP} h missing, ${viewLabel()}): ${bStns.length} station(s)${T(viewC0 > 0 ? "timeline shown days" : "all loaded data", viewC0 > 0 ? "tv" : "ta")}`, bStns.length ? "c-red" : "", bg.map(x => span("c-red", gapLine(x))), bStns.length > 0,
     viewC0 > 0 ? "Follows the timeline's Show setting - only gaps of more than " + MAX_GAP + " h inside the shown days are listed. Press All on the timeline to see every gap." : "");
-  h += sec(`HEAVY PRECIP (K): ${R.pcpList.length} rows (amber >= ${PCP_AMBER} mm, red >= ${PCP_RED} mm)`, R.pcpList.length ? "c-amb" : "", R.pcpList.sort(byK).map(x => span(x.red ? "c-red" : "c-amb", x.msg + (x.red ? "   RED" : "   AMBER"))), R.pcpList.length > 0);
-  h += sec(`EXTREME VALUES: ${R.extList.length} rows`, R.extList.length ? "c-red" : "", R.extList.sort(byK).map(x => span(x.red ? "c-red" : "c-amb", x.msg + (x.red ? "   RED" : "   AMBER"))), R.extList.length > 0,
+  h += sec(`HEAVY PRECIP (K): ${R.pcpList.length} rows (amber >= ${PCP_AMBER} mm, red >= ${PCP_RED} mm)${tAll}`, R.pcpList.length ? "c-amb" : "", R.pcpList.sort(byK).map(x => span(x.red ? "c-red" : "c-amb", x.msg + (x.red ? "   RED" : "   AMBER"))), R.pcpList.length > 0);
+  h += sec(`EXTREME VALUES: ${R.extList.length} rows${tAll}`, R.extList.length ? "c-red" : "", R.extList.sort(byK).map(x => span(x.red ? "c-red" : "c-amb", x.msg + (x.red ? "   RED" : "   AMBER"))), R.extList.length > 0,
     `T < ${T_LOW} or > ${T_HIGH}, RH < ${RH_LOW} or > ${RH_HIGH}: red; wind speed > ${WS_AMBER}: amber, > ${WS_RED}: red.`);
-  h += sec(`EMPTY WIND DIRECTION (H) WITH VALID WIND SPEED (I): ${R.hList.length} rows`, R.hList.length ? "c-amb" : "", R.hList.sort(byK).map(x => span("c-amb", x.msg)), R.hList.length > 0);
+  h += sec(`EMPTY WIND DIRECTION (H) WITH VALID WIND SPEED (I): ${R.hList.length} rows${tAll}`, R.hList.length ? "c-amb" : "", R.hList.sort(byK).map(x => span("c-amb", x.msg)), R.hList.length > 0);
   // ---- summary at the top ----
   const nInt = R.interpCells, z = R.zeroList.length, eR = R.emptyList.length;
   const dFill = R.dirList.length - R.dirList.filter(x => x.noPrev).length;
   const S2 = R.status?.stations || {}, called2 = Object.values(S2).filter(x => !x.skipped && !R.excludeSet.has(String(x.id).toUpperCase())), ans2 = called2.filter(x => x.ok).length;
   const sm = (cls, k, v, jump) => `<div class="sm ${cls}" ${jump ? `data-jump="${esc(jump)}"` : ""}><span>${k}</span><b>${v}</b></div>`;
-  const summary = `<div class="repsum"><div class="repsum-t">Summary - data ${fmtT(R.tMin)} -> ${fmtT(R.tMax)}</div><div class="smgrid">` +
-    (D.listed ? sm(D.missing.length ? "am" : "ok", "Stations with data", `${D.withData.length} / ${D.listed.length}`, "STATIONS WITH DATA") : "") +
-    (called2.length ? sm(ans2 === called2.length ? "ok" : "am", "Loggers answered (last fetch)", `${ans2} / ${called2.length}`, "LOGGERS NOT ANSWERING") : "") +
+  const head = `<div class="rephead"><span class="hseg">Check hour: ${hourCtl()}</span>
+    <span>All times <b>MST</b> (UTC-7, the time the loggers and all incoming data use; MDT = MST + 1 h in brackets). Each section is tagged with what it covers:
+    ${T(`${hMS(hh)} today`, "th")} the check hour (same as the pills) &middot; ${T("last fetch", "tf")} the last Campbell Sci fetch &middot;
+    ${T("all loaded data", "ta")} ${fmtT(R.tMin)} -> ${fmtT(R.tMax)} &middot; ${T("timeline shown days", "tv")} the timeline Show setting</span></div>`;
+  const summary = head + `<div class="repsum"><div class="repsum-t">Summary - data loaded ${fmtT(R.tMin)} -> ${fmtT(R.tMax)} MST &nbsp;|&nbsp; check hour <b>${hMS(hh)} today</b>${lfT ? ` &nbsp;|&nbsp; last Campbell fetch ${lfT} MST` : ""}</div><div class="smgrid">` +
+    (D.listed ? sm(D.missing.length ? "am" : "ok", `Stations with data at ${hh}:00`, `${D.withData.length} / ${D.listed.length}`, "STATIONS WITH DATA") : "") +
+    (called2.length ? sm(ans2 === called2.length ? "ok" : "am", `Loggers answered (fetch ${lfT.slice(11) || "-"})`, `${ans2} / ${called2.length}`, "LOGGERS NOT ANSWERING") : "") +
     sm(bStns.length ? "no" : "ok", `Suspected broken (${viewC0 > 0 ? "shown days" : "all data"})`, bStns.length, "SUSPECTED BROKEN STATIONS") +
     sm(z ? "no" : "ok", "Zero records removed", z, "ZERO RECORDS") +
     sm(eR ? "am" : "ok", "Empty records removed", eR, "EMPTY RECORDS REMOVED") +
@@ -1353,11 +1421,14 @@ $("cards").addEventListener("click", e => {
   el.classList.remove("flash"); void el.offsetWidth; el.classList.add("flash");
 });
 
+["srcPills", "report"].forEach(id => $(id).addEventListener("change", e => { if (e.target.classList.contains("hdd") && e.target.value) setCheckHour(e.target.value); }));
+$("report").addEventListener("click", e => { const hb = e.target.closest ? e.target.closest(".hsel") : null; if (hb) setCheckHour(hb.getAttribute("data-h")); });
 /* ---------- click a source pill: open STATIONS BY SOURCE and go to that source's stations ---------- */
 $("srcPills").addEventListener("click", e => {
   if (e.target.closest && e.target.closest(".mapbtn")) { openStationMap(); return; }
   const hb = e.target.closest ? e.target.closest(".hsel") : null;
-  if (hb) { pillMode = hb.getAttribute("data-h"); drawPills(); return; }
+  if (hb) { setCheckHour(hb.getAttribute("data-h")); return; }
+  if (e.target.closest && e.target.closest(".hdd")) return;          // the hour list - handled on change
   const p = e.target.closest ? e.target.closest(".spill.jump") : null;
   if (!p) return;
   const key = p.getAttribute("data-src");
@@ -1414,7 +1485,7 @@ $("exportRawBtn").addEventListener("click", () => {
 });
 $("exportTodayBtn").addEventListener("click", () => {
   if (!R) return;
-  const from = todayNaive() + 6 * H;                         // today 06:00 GMT-6
+  const from = todayNaive() + 6 * H;                         // today 06:00 MST
   const rows = R.rows.filter(r => r.ok && r.t >= from);
   if (!rows.length) { alert(`No rows from ${fmtT(from)} onward in the loaded data - press a Fetch button or Load all saved data first.`); return; }
   download(rows, `master_processed_${ymd(from)}_from06.csv`);
@@ -1471,10 +1542,13 @@ function parseCsv(text) {           // small quote-aware CSV reader
   if (cur || row.length) { row.push(cur); out.push(row); }
   return out;
 }
-function dataCount() {
-  // stations with at least one received value (F, G, H or I) in the checked data
+// (2026-12-02, CN) counts at the Check hour today (MST), like the pills - hh = "06", "12", ...
+function atCheckHour(r, hh, today) { return r.ok && ymd(r.t) === today && pad2(new Date(r.t).getUTCHours()) === hh; }
+function dataCount(hh) {
+  // stations with at least one received value (F, G, H or I) at the check hour today ("all" = any hour of the loaded data)
+  hh = hh || pillTarget(); const today = ymd(todayNaive());
   const has = new Set();
-  for (const r of R.rows) if (r.orig && r.orig.some(Boolean)) has.add(r.stn.toUpperCase());
+  for (const r of R.rows) if (r.orig && r.orig.some(Boolean) && (hh === "all" || atCheckHour(r, hh, today))) has.add(r.stn.toUpperCase());
   const L = refList();
   if (!L) return { has, listed: null, withData: null, missing: [], extra: [], ref: "", names: new Map() };
   const listed = [...L.map.keys()].filter(id => !R.excludeSet.has(id));
@@ -1567,6 +1641,7 @@ $("clearAllBtn").addEventListener("click", () => {
   if (busy) return;
   dropped = []; showDropInfo();
   wgetSrv = null; wgetInfo = []; showWgetHint(); ftsSrv = null; $("ftsHint").innerHTML = "";
+  ["wgetProg", "ftsProg"].forEach(id => $(id).classList.add("hidden"));
   R = null; grid = null; selStn = null; selH = -1; lastSource = "github";
   $("out").classList.add("hidden"); $("detailPanel").classList.add("hidden");
   $("wfPanel").classList.add("hidden"); $("wfLog").innerHTML = ""; $("wfSteps").innerHTML = "";
@@ -1719,14 +1794,14 @@ $("procBtn").addEventListener("click", () => go(false));
 // Load all saved data: re-read every saved source (nothing is fetched from stations, ACIS or Elements 360)
 async function loadAllSaved() {
   if (busy) return;
-  const b = $("ghBtn"), t0 = Date.now(); b.disabled = true; b.textContent = "Loading all saved data ...";
+  const b = $("ghBtn"), t0 = Date.now(); b.disabled = true; b.innerHTML = "Loading all saved data ...<small>please wait</small>";
   try {
     await Promise.all([loadWgetSaved(), loadFtsSaved(), loadDropsSaved(), avLoad(), msLoadLog()]);   // orangecore.net
     if (dropped.length) await processDropped(); else await go(false, true);         // GitHub logger data + check
     msRender(msLast ? msLast.date : msLatest());
     $("howHint").innerHTML = `<span class="c-grn">Loaded all saved data in ${((Date.now() - t0) / 1000).toFixed(1)} s</span> - IP logger data (GitHub), Wget and FTS (server), timeline and missing-stations logs${dropped.length ? ", plus " + dropped.length + " dropped file(s)" : ""}.`;
   } catch (e) { $("howHint").innerHTML = `<span class="c-red">Load all saved data failed: ${esc(e.message)}</span>`; }
-  b.disabled = false; b.textContent = "Load all saved data";
+  b.disabled = false; b.innerHTML = "Load all saved data<small>everything any computer fetched or dropped</small>";
 }
 $("ghBtn").addEventListener("click", loadAllSaved);
 $("retryBtn").addEventListener("click", () => { const f = failedIds(); if (f.length) go(true, false, false, f); });
@@ -1739,7 +1814,7 @@ const WGET_PHP = "acis_fetch.php";
 let wgetSrv = null;        // { name, text, kind } - all kept days in one block, header once
 let wgetInfo = [];         // per day: { date, ok, from, saved_at, final, rows, stations, error }
 let wgetBusy = false;
-// default Wget days: Monday before 12:00 GMT-6 -> 4 (covers the weekend), otherwise 1. Set fresh every time the page opens.
+// default Wget days: Monday before 12:00 MST -> 4 (covers the weekend), otherwise 1. Set fresh every time the page opens.
 function wgetAutoDays() { const n = new Date(loggerNow()); return n.getUTCDay() === 1 && n.getUTCHours() < 12 ? 4 : 1; }
 $("wgetDays").value = wgetAutoDays();
 function wgetDaysVal() { const n = parseInt($("wgetDays").value, 10); return isNaN(n) || n < 1 ? 1 : Math.min(62, n); }
@@ -1896,26 +1971,37 @@ function ftsSet(j, note) {
 async function loadFtsSaved() {
   try { ftsSet(await wgetJson(`${FTS_PHP}?saved=1`)); } catch (e) { $("ftsHint").innerHTML = `<span class="c-red">FTS: could not read the kept file (${esc(e.message)})</span>`; }
 }
+function ftsProg(pct, txt, cls) {
+  const box = $("ftsProg"); box.classList.remove("hidden", "ok", "fail"); if (cls) box.classList.add(cls);
+  $("ftsBar").value = Math.max(0, Math.min(100, pct)); $("ftsTxt").innerHTML = txt;
+}
 async function fetchFts(opt = {}) {
   if (ftsBusy || (busy && !opt.force)) return null;
   ftsBusy = true; $("ftsBtn").disabled = true; $("ftsBtn").textContent = "Fetching FTS ...";
-  const t0 = Date.now(), tm = setInterval(() => $("ftsHint").innerHTML = `Downloading Ftsfile.csv from Elements 360 ... ${Math.round((Date.now() - t0) / 1000)} s`, 500);
-  let j = null;
+  const t0 = Date.now(), FTS_SECS = 20;        // typical download time (only for the bar)
+  const tm = setInterval(() => { const s = (Date.now() - t0) / 1000; ftsProg(Math.min(85, s / FTS_SECS * 85), `<b>Downloading Ftsfile.csv from Elements 360</b> (through the server) ... ${Math.round(s)} s`); }, 500);
+  ftsProg(2, "<b>Starting FTS download</b> ...");
+  let j = null, reErr = "";
   try { j = await wgetJson(`${FTS_PHP}?json=1`); } catch (e) { j = { ok: false, error: e.message }; }
   clearInterval(tm); ftsSet(j);
   if (!opt.noRecheck && j && j.ok) {
+    ftsProg(92, "Downloaded - checking the data again ...");
     try { if (lastSource !== "github" && dropped.length) await processDropped(); else await loadAndProcess(); }
-    catch (e) { $("ftsHint").innerHTML += ` <span class="c-red">(could not re-check: ${esc(e.message)})</span>`; }
+    catch (e) { reErr = e.message; $("ftsHint").innerHTML += ` <span class="c-red">(could not re-check: ${esc(e.message)})</span>`; }
   }
+  const secs = Math.round((Date.now() - t0) / 1000);
+  ftsProg(100, j && j.ok
+    ? `<b>Done</b> (${secs} s): ${j.stations} stations, ${(j.rows || 0).toLocaleString()} lines - ${j.from === "elements360" ? "new from Elements 360" : "kept copy on the server"}${reErr ? " - re-check failed" : ""}`
+    : `<b>Failed</b> (${secs} s): ${esc((j && j.error) || "no reply")}`, j && j.ok && !reErr ? "ok" : "fail");
   ftsBusy = false; $("ftsBtn").disabled = false; $("ftsBtn").textContent = "Fetch FTS";
   return j;
 }
 $("ftsBtn").addEventListener("click", () => fetchFts());
 
-/* ---------- "last fetch" text after every fetch button (GMT-6) ---------- */
-function lfParse(v, utc) {                    // -> GMT-6 naive ms
+/* ---------- "last fetch" text after every fetch button (MST) ---------- */
+function lfParse(v, utc) {                    // -> MST naive ms
   if (!v) return null;
-  if (utc) { const t = Date.parse(v); return isNaN(t) ? null : t - 6 * H; }
+  if (utc) { const t = Date.parse(v); return isNaN(t) ? null : t + LOGGER_UTC_OFFSET * H; }
   const t = Date.parse(String(v).replace(" ", "T") + ":00Z"); return isNaN(t) ? null : t;
 }
 function lfText(t) {
@@ -1956,7 +2042,7 @@ async function fetchAll() {
   clearInterval(tm);
   const S = R?.status?.stations || {}, called = Object.values(S).filter(x => !x.skipped), okS = called.filter(x => x.ok).length;
   say(`<span class="${w && w.fails ? "c-amb" : "c-grn"}">Done in ${Math.round((Date.now() - t0) / 1000)} s - stations: ${okS} of ${called.length} answered` +
-    (w ? `; Wget: ${w.ok} of ${w.n} day(s)` : "") + (f ? `; FTS: ${f.ok ? f.stations + " stations" : "failed"}` : "") + ` (${new Date(loggerNow()).toISOString().slice(11, 16)} GMT-6)</span>`);
+    (w ? `; Wget: ${w.ok} of ${w.n} day(s)` : "") + (f ? `; FTS: ${f.ok ? f.stations + " stations" : "failed"}` : "") + ` (${new Date(loggerNow()).toISOString().slice(11, 16)} MST)</span>`);
   b.disabled = false; b.innerHTML = "FETCH ALL<br><small>cellular + Wget + FTS</small>";
 }
 $("fetchAllBtn").addEventListener("click", fetchAll);
@@ -1987,11 +2073,14 @@ function rulesHtml() {
     ${li("Empty wind direction", "WindSpd received but WindDir empty in the original data (listed, then filled by the rules above where possible)")}
   </ol>`;
 }
-$("rulesBtn").addEventListener("click", () => {
-  const b = $("rulesBox"), open = b.classList.toggle("hidden") === false;
-  if (open) b.innerHTML = rulesHtml();
-  $("rulesBtn").textContent = open ? "Hide correction rules" : "Correction rules";
-});
+function rulesShow(open) {
+  if (open) $("rulesBox").innerHTML = rulesHtml();
+  $("rulesModal").classList.toggle("hidden", !open); $("rulesBtn").classList.toggle("on", open);
+}
+$("rulesBtn").addEventListener("click", () => rulesShow(true));
+$("rulesClose").addEventListener("click", () => rulesShow(false));
+$("rulesModal").addEventListener("click", e => { if (e.target === $("rulesModal")) rulesShow(false); });   // click outside the box
+document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("rulesModal").classList.contains("hidden")) rulesShow(false); });
 let rt; window.addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => { if (R) drawTimeline(); }, 200); });
 
 
@@ -2020,9 +2109,19 @@ function srcKind(r) {
   if (name.startsWith("fts")) return "fts";
   return "campbell";
 }
-// 06:00 GMT-6 until 12:00, then 12:00 - a pill lights up when the shared log has data from that source for that hour today
-// which hour the pills check: "auto" (default, every time the page opens) = 06 before 12:00 GMT-6, 12 after; or fixed 06 / 12
+// 06:00 MST until 12:00, then 12:00 - a pill lights up when the shared log has data from that source for that hour today
+// which hour the pills check: "auto" (default, every time the page opens) = 06 before 12:00 MST, 12 after; or fixed 06 / 12
 let pillMode = "auto";
+// (2026-12-02, CN) Check hour control: quick buttons Auto / 06:00 / 12:00 + a list of every hour of today.
+// Shown on the pills and at the top of the Report (mirrored - one setting for both).
+function hourCtl() {
+  const nowH = new Date(loggerNow()).getUTCHours();
+  return ["auto", "06", "12"].map(m => `<button class="hsel ${pillMode === m ? "on" : ""}" data-h="${m}" title="${m === "auto" ? "Auto: 06 before 12:00 MST, 12 after (default)" : "Check " + hMS(m) + " today"}">${m === "auto" ? "Auto" : m + `:00 <span class="mdt">(${mdtH(m).slice(0, 2)} MDT)</span>`}</button>`).join("") +
+    `<select class="hdd${pillMode !== "auto" && pillMode !== "06" && pillMode !== "12" ? " on" : ""}" title="Check any hour of today (MST, MDT in brackets)"><option value="">other hour...</option>` +
+    Array.from({ length: 24 }, (_, h) => { const v = pad2(h); return `<option value="${v}"${pillMode === v && v !== "06" && v !== "12" ? " selected" : ""}${h > nowH ? " disabled" : ""}>${v}:00 MST (${mdtH(v).slice(0, 2)} MDT)${h > nowH ? " - not yet" : ""}</option>`; }).join("") + `</select>`;
+}
+function setCheckHour(m) { pillMode = m; if (R) { drawCards(); drawReport(); } else drawPills(); }
+let lastTgt = null;                     // auto mode: redraw the report when it switches 06 -> 12 at noon
 function pillTarget() { if (pillMode !== "auto") return pillMode; const lg = new Date(loggerNow()); return lg.getUTCHours() < 12 ? "06" : "12"; }
 // what is IN THE SYSTEM now (all data loaded from GitHub + the server: logger, Wget, FTS, kept drops), per station today:
 // { ID: "ip 06, wget 12, ..." } - real values only (not interpolated). Deleting a file removes its stations here.
@@ -2031,7 +2130,7 @@ function systemSeen() {
   if (!R || !R.rows) return out;
   for (const r of R.rows) {
     if (!r.ok || !r.orig || !r.orig.some(Boolean) || ymd(r.t) !== today) continue;
-    const h = new Date(r.t).getUTCHours(); if (h !== 6 && h !== 12) continue;
+    const h = new Date(r.t).getUTCHours();                // every hour (the Check hour list can pick any hour of today)
     const id = r.stn.toUpperCase(), lab = `${srcKind(r)} ${pad2(h)}`;
     const have = out[id] ? out[id].split(", ") : []; if (!have.includes(lab)) have.push(lab); out[id] = have.join(", ");
   }
@@ -2050,11 +2149,11 @@ function drawPills() {
     }
   }
   const listN = (typeof msLog !== "undefined" && msLog.list && msLog.list.stations) ? msLog.list.stations.length : 0;
-  const seg = ["auto", "06", "12"].map(m => `<button class="hsel ${pillMode === m ? "on" : ""}" data-h="${m}" title="${m === "auto" ? "Auto: 06 before 12:00 GMT-6, 12 after (default)" : "Always check " + m + ":00"}">${m === "auto" ? "Auto" : m + ":00"}</button>`).join("");
+  const seg = hourCtl();
   el.innerHTML = `<button class="btn mapbtn" title="Open a map of all stations in a new window: what is in / missing at 06:00 and 12:00, source of each station, IP link, filters">` +
     `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 6v16l7-4 8 4 7-4V2l-7 4-8-4-7 4z"/><path d="M8 2v16M16 6v16"/></svg>OPEN STATION MAP</button>` +
     `<span class="hseg" title="Which hour the pills check">Check hour: ${seg}</span>` +
-    `<span title="Counted from the data in the system now - logger data (GitHub), Wget, FTS and the dropped files kept on the server - the same on every computer. Deleting a file removes its stations here.">Data in the system for <b>${hh}:00 GMT-6</b> today (${today})${pillMode === "auto" ? " (auto)" : ""}:</span>` +
+    `<span title="Counted from the data in the system now - logger data (GitHub), Wget, FTS and the dropped files kept on the server - the same on every computer. Deleting a file removes its stations here.">Data in the system for <b>${hMS(hh)}</b> today (${today})${pillMode === "auto" ? " (auto)" : ""}:</span>` + `<div class="pbreak"></div>` +   // pills start on their own row
     SOURCES.map(s => {
       // each pill: stations with data at the check hour / stations expected from that source; the pill fills up to match
       // all in = green, some = partly filled yellow, none = grey
@@ -2196,7 +2295,7 @@ function load() {
   try { D = window.opener && window.opener.__stationMapData ? window.opener.__stationMapData() : null; } catch (e) { D = null; }
   if (!D) { document.getElementById("stamp").textContent = "The station page is closed - reopen the map from it."; return; }
   if (!hour) hour = D.auto;
-  document.getElementById("stamp").textContent = "Today " + D.today + " - updated " + D.now + " GMT-6 - data in the system (GitHub + server)";
+  document.getElementById("stamp").textContent = "Today " + D.today + " - updated " + D.now + " MST - data in the system (GitHub + server)";
   const sf = document.getElementById("srcf");
   if (!sf.children.length) sf.innerHTML = D.sources.map(s => '<label><input type="checkbox" class="fsrc" value="' + s.key + '" checked><span class="sw" style="background:' + s.color + '"></span>' + esc(s.label) + '<span class="cnt" id="cs_' + s.key + '"></span></label>').join("") +
     '<label><input type="checkbox" class="fsrc" value="" checked><span class="sw" style="background:#fff"></span>unknown<span class="cnt" id="cs_"></span></label>';
@@ -2274,14 +2373,14 @@ function totalBlock(any, got, listN, hh) {
   const done = new Set(), parts = [];
   for (const s of SOURCES) {
     const ids = [...got[s.key]].filter(id => !done.has(id)); ids.forEach(id => done.add(id));
-    if (ids.length) parts.push({ key: s.key, label: s.label, n: ids.length, ids });
+    parts.push({ key: s.key, label: s.label, n: ids.length, ids });     // every source, also 0 (legend always shows all colours)
   }
   const tot = done.size, den = Math.max(listN || 0, tot) || 1, pct = Math.round(tot / den * 100);
-  const seg = parts.map(p => `<div class="tseg" style="width:${(p.n / den * 100).toFixed(2)}%;background:${SRC_COLOR[p.key] || "#64748b"}" title="${esc(p.label)}: ${p.n} stations (counted here only if no source before it has them)"></div>`).join("");
-  const leg = parts.map(p => `<span><i style="background:${SRC_COLOR[p.key] || "#64748b"}"></i>${esc(p.label)} <b>${p.n}</b></span>`).join("") +
-    (listN && listN > tot ? `<span><i style="background:#e5e7eb;outline:1px solid #cbd5e1"></i>no data <b>${listN - tot}</b></span>` : "");
-  return `<div class="totalbig jump spill" data-src="total" title="Click to see the stations by source. Stations with data at ${hh}:00 GMT-6 from any source, each counted once${listN ? ", out of the " + listN + " in the station list" : ""}.">
-    <div class="tnum"><span class="tbig ${tot ? "" : "c-mute"}">${tot}</span>${listN ? `<span class="tof"> / ${listN}</span>` : ""} <span class="tlab">stations with data at ${hh}:00 GMT-6${listN ? ` &nbsp;<b>${pct}%</b>` : ""}</span></div>
+  const seg = parts.filter(p => p.n).map(p => `<div class="tseg" style="width:${(p.n / den * 100).toFixed(2)}%;background:${SRC_COLOR[p.key] || "#64748b"}" title="${esc(p.label)}: ${p.n} stations (counted here only if no source before it has them)"></div>`).join("");
+  const leg = parts.map(p => `<span${p.n ? "" : ' class="t0"'}><i style="background:${SRC_COLOR[p.key] || "#64748b"}"></i>${esc(p.label)} <b>${p.n}</b></span>`).join("") +
+    `<span${listN > tot ? "" : ' class="t0"'}><i style="background:#e5e7eb;outline:1px solid #cbd5e1"></i>no data <b>${Math.max(0, (listN || 0) - tot)}</b></span>`;
+  return `<div class="totalbig jump spill" data-src="total" title="Click to see the stations by source. Stations with data at ${hMS(hh)} from any source, each counted once${listN ? ", out of the " + listN + " in the station list" : ""}.">
+    <div class="tnum"><span class="tbig ${tot ? "" : "c-mute"}">${tot}</span>${listN ? `<span class="tof"> / ${listN}</span>` : ""} <span class="tlab">stations with data at ${hMS(hh)}${listN ? ` &nbsp;<b>${pct}%</b>` : ""}</span></div>
     <div class="tbar">${seg}</div>
     <div class="tleg">${leg}</div>
   </div>`;
@@ -2292,7 +2391,7 @@ function totalBlock(any, got, listN, hh) {
 const MS_PHP = "missing_log.php";        // same folder as this page
 const MS_BROKEN_DAYS = 3;               // not seen on MORE than this many checked days in a row -> BROKEN
 const MS_HISTORY_DAYS = 14;             // days shown in the history strip
-const MS_HOURS = [6, 12];               // hours (GMT-6) checked automatically
+const MS_HOURS = [6, 12];               // hours (MST) checked automatically
 let msLog = { list: null, seen: {}, checked: {}, cover: {} };
 let msServer = true, msLast = null, msNotInList = [];
 $("msBrokenDays").textContent = MS_BROKEN_DAYS;

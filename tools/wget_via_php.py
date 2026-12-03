@@ -17,10 +17,10 @@ try:
     DAYS = max(1, min(62, int(os.environ.get("DAYS") or "1")))
 except ValueError:
     DAYS = 1
-today = datetime.now(timezone(timedelta(hours=-6))).date()          # GMT-6, like the page and the PHP
+today = datetime.now(timezone(timedelta(hours=-7))).date()          # MST, like the page and the PHP
 dates = [(today - timedelta(days=i)).isoformat() for i in range(DAYS - 1, -1, -1)]
 
-print(f"Asking the server for {DAYS} day(s): {', '.join(dates)}  (GMT-6 today {today})")
+print(f"Asking the server for {DAYS} day(s): {', '.join(dates)}  (MST today {today})")
 ok = fail = 0
 for d in dates:
     url = f"{PHP}?date={d}&json=1"

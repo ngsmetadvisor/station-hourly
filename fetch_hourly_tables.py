@@ -66,10 +66,11 @@ FIELD_MAP = [
 ]
 HEADER = ["Stn", "Mon", "Day", "Year", "Time"] + [c for c, _, _ in FIELD_MAP]
 
-# Times: the loggers keep MST (UTC-7). Everything saved here is in GMT-6 (fire weather DST),
-# so each logger timestamp is moved forward this many hours (logger 13:00 -> 14:00 GMT-6).
-DATA_TZ = "GMT-6"
-LOGGER_TO_DATA_HOURS = 1
+# Times: the loggers keep MST (UTC-7) and everything saved here is in MST too (2026-12-02, CN: all incoming data is MST).
+# Files saved earlier in GMT-6 are moved back 1 hour once by migrate_tz().
+DATA_TZ = "MST"
+LOGGER_TO_DATA_HOURS = 0
+TZ_HOURS = {"MST": 0, "GMT-6": 1}      # hours ahead of MST; files with no "tz" in status.json were saved in MST
 
 
 # ---------------- stations ----------------
@@ -272,7 +273,7 @@ def write_day(d, rows):
 
 
 def migrate_tz():
-    """One-off: files saved before the switch to GMT-6 are in logger time (MST); move them +1 hour."""
+    """One-off: move saved day files from the time zone in status.json ("tz") to DATA_TZ (e.g. GMT-6 -> MST = -1 hour)."""
     sp = os.path.join(DATA_DIR, "status.json")
     if not os.path.exists(sp):
         return
@@ -283,6 +284,8 @@ def migrate_tz():
         return
     if st.get("tz") == DATA_TZ:
         return
+    was = st.get("tz") or "MST"
+    shift = TZ_HOURS[DATA_TZ] - TZ_HOURS.get(was, 0)
     names = [n for n in os.listdir(DATA_DIR) if re.match(r"^\d{4}-\d{2}-\d{2}\.csv$", n)]
     moved = {}
     for n in names:
@@ -294,7 +297,7 @@ def migrate_tz():
                     t = datetime.strptime("%s %s %s %s" % (r[1], r[2], r[3], r[4][:2]), "%b %d %Y %H")
                 except ValueError:
                     continue
-                t += timedelta(hours=LOGGER_TO_DATA_HOURS)
+                t += timedelta(hours=shift)
                 r[1], r[2], r[3], r[4] = MONTHS[t.month - 1], str(t.day), str(t.year), t.strftime("%H:00")
                 moved.setdefault(t.date(), {})[(r[0], r[4])] = r
         os.remove(os.path.join(DATA_DIR, n))
@@ -303,7 +306,7 @@ def migrate_tz():
     st["tz"] = DATA_TZ
     with open(sp, "w", encoding="utf-8") as f:
         json.dump(st, f, indent=1)
-    print("Moved %d saved day file(s) from MST to %s" % (len(names), DATA_TZ))
+    print("Moved %d saved day file(s) from %s to %s (%+d h)" % (len(names), was, DATA_TZ, shift))
 
 
 def main():
