@@ -1155,7 +1155,7 @@ function drawDetail() {
   for (const r of m.values()) { const [, long] = rowSource(r); cnt.set(long, (cnt.get(long) || 0) + 1); }
   $("detailTitle").innerHTML += `<div style="font-size:13px;font-weight:400;margin-top:4px"><b>Data from:</b> ` +
     ([...cnt].map(([k, n]) => `${esc(k)} <b>${n} h</b>`).join(" &nbsp;|&nbsp; ") || '<span class="c-red">no data loaded for this station</span>') + `</div>`;
-  const hdr = ["Time", "Source", "F T", "G RH", "H Dir", "I Spd", "J Gust", "K Precip", "L maxT", "M minT", "N maxRH", "O minRH"];
+  const hdr = ["Time", "Source", "Temp", "RH", "WindDir", "WindSpd", "WindGust", "Precip", "maxTemp", "minTemp", "maxRH", "minRH"];
   let html = "<tr>" + hdr.map((h, i) => `<th class="${i ? "" : "l"}">${h}</th>`).join("") + "</tr>";
   // start at this station's first hour with data (an old dropped file can make the page range go back weeks)
   const keys = [...m.keys()];
@@ -1407,7 +1407,7 @@ function drawReport() {
   }
   // hand edits
   {
-    const NAMES = { 5: "F T", 6: "G RH", 7: "H Dir", 8: "I Spd", 9: "J Gust", 10: "K Precip", 11: "L maxT", 12: "M minT", 13: "N maxRH", 14: "O minRH" };
+    const NAMES = { 5: "Temp", 6: "RH", 7: "WindDir", 8: "WindSpd", 9: "WindGust", 10: "Precip", 11: "maxTemp", 12: "minTemp", 13: "maxRH", 14: "minRH" };
     const el = Object.entries(edits).map(([k, e]) => { const [stn, t, c] = k.split("|"); return { stn, t: +t, c: +c, e }; })
       .sort((a, b) => a.stn < b.stn ? -1 : a.stn > b.stn ? 1 : a.t - b.t);
     h += sec(`EDITED BY HAND: ${el.length} value(s)${T("kept on the " + (editsServer ? "server, every computer" : "this computer only"), "ta")}`, el.length ? "c-amb" : "",
