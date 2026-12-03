@@ -1414,7 +1414,7 @@ function drawReport() {
   if (D.listed) {
     h += sec(`STATIONS WITH DATA: ${D.withData.length} of ${D.listed.length} in ${D.ref} - ${D.missing.length} with no data${tHour}`, D.missing.length ? "c-red" : "c-grn",
       D.missing.map(id => span("c-red", `${id.padEnd(5)} ${D.names.get(id) || ""}${S[id]?.skipped ? "   (BGAN - not called)" : S[id] && !S[id].ok ? "   (" + (S[id].error || "no answer") + ")" : ""}`)), D.missing.length > 0,
-      `A station counts as having data if its ${hMS(hh)} row today has a value in F, G, H or I (before interpolation). Change the hour with Check hour above.`);
+      `A station counts as having data if its ${hMS(hh)} row today has a real value in Temp, RH, WindDir or WindSpd (received, not filled by interpolation). The list is ${D.ref === "station list" ? "stations.csv + stationIP.csv" : esc(D.ref)}. Change the hour with Check hour above.`);
     if (D.extra.length) h += sec(`WITH DATA BUT NOT IN ${D.ref.toUpperCase()}: ${D.extra.length}${tHour}`, "c-amb", [D.extra.join("  ")], false);
   }
   // which stations came from which fetch / source (rows with real values, before interpolation)
