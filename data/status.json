@@ -1,6 +1,6 @@
 {
  "fetched_at": "2026-12-03T14:33:46+00:00",
- "retry_at": "2026-12-03T14:36:33+00:00",
+ "retry_at": "2026-12-03T14:42:06+00:00",
  "bgan_fetched_at": "2026-11-30T23:52:37+00:00",
  "records": 102,
  "tz": "MST",
@@ -278,15 +278,13 @@
    "url": "http://68.182.39.92:8000/command=TableDisplay&table=Hourly&records=102",
    "bgan": false,
    "flags": [],
-   "ok": false,
-   "error": "timed out (after 3 tries)",
-   "ms": null,
-   "records": 0,
-   "first": "",
-   "last": "",
-   "missingFields": [],
-   "attempts": 3,
-   "lastGood": "2026-12-02 22:00"
+   "ok": true,
+   "error": "",
+   "ms": 9640,
+   "records": 102,
+   "first": "2026-11-29 02:00",
+   "last": "2026-12-03 07:00",
+   "missingFields": []
   },
   "BRA": {
    "id": "BRA",
@@ -833,15 +831,13 @@
    "url": "http://96.1.97.141:8000/command=TableDisplay&table=Hourly&records=102",
    "bgan": false,
    "flags": [],
-   "ok": false,
-   "error": "[Errno 111] Connection refused (after 3 tries)",
-   "ms": null,
-   "records": 0,
-   "first": "",
-   "last": "",
-   "missingFields": [],
-   "attempts": 3,
-   "lastGood": "2026-12-02 22:00"
+   "ok": true,
+   "error": "",
+   "ms": 9745,
+   "records": 102,
+   "first": "2026-11-29 02:00",
+   "last": "2026-12-03 07:00",
+   "missingFields": []
   },
   "GFA": {
    "id": "GFA",
