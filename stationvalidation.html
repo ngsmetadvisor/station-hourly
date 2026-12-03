@@ -104,11 +104,16 @@
   table.dt th { position: sticky; top: 0; background: #f0f2f5; }
   table.dt td.l, table.dt th.l { text-align: left; }
   table.dt tr.sel td { background: #fff7d6; }
+  table.dt tr.sel td.m-ext { background: var(--no); } table.dt tr.sel td.m-pcp { background: #f59e0b; } table.dt tr.sel td.m-edit { background: #c7d2fe; }
   td.m-interp { background: #dbeafe; } td.m-calm { background: #e5e7eb; } td.m-round { background: #fde7c7; } td.m-fill { background: #d9f5e3; }
   td.m-miss { background: #fde2e0; }
   td.m-dirfill { background: #ede9fe; }
   td.m-ext { background: var(--no); color: #fff; font-weight: 700; }
   td.m-pcp { background: #f59e0b; color: #fff; font-weight: 700; }
+  td.m-edit { background: #c7d2fe; color: #1e1b4b; font-weight: 700; box-shadow: inset 0 0 0 2px #6366f1; }
+  td.ed { cursor: text; } td.ed:hover { outline: 1px dashed #6366f1; outline-offset: -2px; }
+  td .rv { margin-left: 4px; font-size: 11px; color: #4338ca; cursor: pointer; text-decoration: none; font-weight: 400; }
+  td input.edin { width: 70px; font: inherit; text-align: right; padding: 1px 3px; border: 2px solid #6366f1; border-radius: 3px; }
   tr.newrow td { font-style: italic; }
   /* report */
   details.rep { border-top: 1px solid var(--line); padding: 6px 0; }
@@ -700,7 +705,32 @@ function firesToMaster(text) {
 // no real station ID contains "-" (checked against stations.csv and stationIP.csv)
 function cleanId(id) { return String(id).trim().replace(/-.*$/, ""); }
 
+// ---------- (2026-12-02, CN) hand edits: { "STN|t|col": { v, orig, at } } - kept on the server (edit_store.php), shared by all computers ----------
+const EDIT_PHP = "edit_store.php";
+let edits = {}, editsServer = true, lastInput = null;
+const edKey = (stn, t, k) => `${String(stn).toUpperCase()}|${t}|${k}`;
+async function editsLoad() {
+  try { const r = await fetch(EDIT_PHP, { cache: "no-store" }); if (!r.ok) throw 0; edits = (await r.json()).edits || {}; editsServer = true; }
+  catch (e) { editsServer = false; try { edits = JSON.parse(localStorage.getItem("stationHourlyEdits") || "{}"); } catch (e2) { edits = {}; } }
+}
+async function editsSave(set, del) {
+  if (!editsServer) { try { localStorage.setItem("stationHourlyEdits", JSON.stringify(edits)); } catch (e) {} return; }
+  try { const r = await fetch(EDIT_PHP, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ set, del }) });
+        if (r.ok) edits = (await r.json()).edits || edits; }
+  catch (e) { editsServer = false; try { localStorage.setItem("stationHourlyEdits", JSON.stringify(edits)); } catch (e2) {} }
+}
+function applyEdits(rows, mark) {
+  if (!Object.keys(edits).length) return;
+  for (const r of rows) {
+    if (!r.ok) continue;
+    for (let k = COL.T; k <= COL.RHMIN; k++) {
+      const e = edits[edKey(r.stn, r.t, k)];
+      if (e) { r.c[k] = e.v; if (mark) r.mark[k] = "edit"; }
+    }
+  }
+}
 function process(texts, status, excludeSet) {
+  lastInput = { texts, status, excludeSet };
   const rows = [], exCount = {}, srcStats = [];
   let bad = 0;
   for (const item of texts) {
@@ -737,6 +767,7 @@ function process(texts, status, excludeSet) {
   // unchanged copy (for "Export unchanged"): values exactly as received, before any correction - only duplicates and removed stations left out
   const raw = rows.map(r => ({ stn: r.stn, t: r.t, ok: r.ok, c: r.c.slice() }))
     .sort((a, b) => a.stn < b.stn ? -1 : a.stn > b.stn ? 1 : (a.ok ? a.t : 9e15) - (b.ok ? b.t : 9e15));
+  applyEdits(rows, false);       // hand edits first, so the checks and flags use the edited values (Export original stays as received)
   // processed data: time always written as HH:00 (e.g. "0:00" -> "00:00")
   for (const r of rows) if (r.ok) r.c[COL.time] = pad2(new Date(r.t).getUTCHours()) + ":00";
 
@@ -923,6 +954,7 @@ function process(texts, status, excludeSet) {
   /* ---- sort by station then date + hour ---- */
   rows.sort((a, b) => a.stn < b.stn ? -1 : a.stn > b.stn ? 1 : (a.ok ? a.t : 9e15) - (b.ok ? b.t : 9e15));
 
+  applyEdits(rows, true);        // and again at the end: a hand edit always wins over the automatic corrections
   return { rows, raw, tMin, tMax, nH, byStn, interpEv, edgeEv, brokenEv, added, interpCells, calmList, fixes, tFix, rhFix,
            pcpList, hList, extList, fillList, sixRows, tCells, rhCells, partial, unfinished, bad, exCount, excludeSet, status, srcStats, zeroList, zeroHours, emptyList, emptyHours, dirList };
 }
@@ -1136,9 +1168,10 @@ function drawDetail() {
     html += `<tr class="${i === selH ? "sel" : ""} ${r && r.isNew ? "newrow" : ""}" id="dr${i}"><td class="l">${fmtT(t)}</td>` +
       `<td class="l" title="${esc(seen ? "not in the data loaded now - seen before from " + (AV_NAMES[seen] || seen) + " (saved log)" : sLong)}" style="font-size:12px;color:var(--mute)">${seen ? "seen: " + esc(AV_NAMES[seen] || seen) : esc(sl)}</td>`;
     for (let k = COL.T; k <= COL.RHMIN; k++) {
-      const v = r ? r.c[k] : "", mk = r ? r.mark[k] : null;
-      const cls = mk ? "m-" + mk : (INT_COLS.includes(k) && blank(v) ? "m-miss" : "");
-      html += `<td class="${cls}">${esc(v)}</td>`;
+      const v = r ? r.c[k] : "", mk = r ? r.mark[k] : null, ed = r ? edits[edKey(r.stn, r.t, k)] : null;
+      const cls = (mk ? "m-" + mk : (INT_COLS.includes(k) && blank(v) ? "m-miss" : "")) + (r ? " ed" : "");
+      html += r ? `<td class="${cls}" data-t="${r.t}" data-k="${k}" title="${ed ? `Edited by hand ${esc(ed.at || "")} - was ${esc(ed.orig === "" ? "(blank)" : ed.orig)}. Double-click to change, &#8634; to put the original back` : "Double-click to edit"}">${esc(v)}${ed ? `<a class="rv" data-rv="1" title="Put the original value back (${esc(ed.orig === "" ? "blank" : ed.orig)})">&#8634;</a>` : ""}</td>`
+                 : `<td class="${cls}">${esc(v)}</td>`;
     }
     html += "</tr>";
   }
@@ -1366,6 +1399,16 @@ function drawReport() {
     h += sec(`STATIONS BY SOURCE: ${Object.entries(bySrc).map(([k, v]) => (SOURCES.find(x => x.key === k)?.label || k) + " " + v.size).join(", ") || "none"}${tHour}`, "", lines, true,
       `Stations with data at ${hMS(hh)} today, by the fetch it came from (WAITING = no data at that hour). ` + "Which fetch each station's data came from in the data loaded now. IP = Campbell Sci loggers read by the GitHub workflow; BGAN = stations in the BGAN list; Wget = ACIS (Fetch Wget or a wget_data file); FTS = fts*.csv; Campbell (other) = any other dropped CSV.");
   }
+  // hand edits
+  {
+    const NAMES = { 5: "F T", 6: "G RH", 7: "H Dir", 8: "I Spd", 9: "J Gust", 10: "K Precip", 11: "L maxT", 12: "M minT", 13: "N maxRH", 14: "O minRH" };
+    const el = Object.entries(edits).map(([k, e]) => { const [stn, t, c] = k.split("|"); return { stn, t: +t, c: +c, e }; })
+      .sort((a, b) => a.stn < b.stn ? -1 : a.stn > b.stn ? 1 : a.t - b.t);
+    h += sec(`EDITED BY HAND: ${el.length} value(s)${T("kept on the " + (editsServer ? "server, every computer" : "this computer only"), "ta")}`, el.length ? "c-amb" : "",
+      el.map(x => esc(`${x.stn.padEnd(5)} ${fmtT(x.t)}  ${NAMES[x.c].padEnd(9)} ${String(x.e.orig === "" ? "(blank)" : x.e.orig).padStart(8)} -> ${x.e.v === "" ? "(blank)" : x.e.v}   ${x.e.at || ""}`)), el.length > 0,
+      "Double-click a value in the station table to edit it; the edited value is used in Export processed data (Export original data keeps the value as received). " +
+      "&#8634; next to an edited value puts the original back." + (el.length ? ` <button class="btn" id="edRevertAll" style="padding:2px 10px;font-size:12px">Put back all ${el.length} original value(s)</button>` : ""));
+  }
   // BGAN result: one line per BGAN station from the last BGAN fetch
   const bl = [...bganSet()].sort();
   if (bl.length && Object.keys(S).length) {
@@ -1452,6 +1495,45 @@ function drawReport() {
 }
 
 $("report").addEventListener("click", e => { const a = e.target.closest ? e.target.closest("a.stnl") : null; if (a) { e.preventDefault(); openStn(a.dataset.stn, a.dataset.t ? +a.dataset.t : NaN); } });
+// edit a cell: double-click -> box; Enter saves, Esc cancels. Revert with the arrow.
+function rerunWithEdits() {
+  if (!lastInput) return;
+  R = process(lastInput.texts, lastInput.status, lastInput.excludeSet);
+  drawTimeline(); drawCards(); drawReport(); if (selStn) drawDetail();
+}
+$("detailTbl").addEventListener("dblclick", e => {
+  const td = e.target.closest ? e.target.closest("td.ed") : null; if (!td || td.querySelector("input")) return;
+  const t = +td.dataset.t, k = +td.dataset.k, r = R.rows.find(x => x.ok && x.t === t && x.stn === selStn) || R.rows.find(x => x.ok && x.t === t && x.stn.toUpperCase() === String(selStn).toUpperCase());
+  if (!r) return;
+  const cur = r.c[k] || "";
+  td.innerHTML = `<input class="edin" value="${esc(cur)}">`;
+  const inp = td.querySelector("input"); inp.focus(); inp.select();
+  let done = false;
+  const finish = async save => {
+    if (done) return; done = true;
+    const v = inp.value.trim();
+    if (!save || v === cur) { drawDetail(); return; }
+    if (v !== "" && isNaN(Number(v))) { alert("Numbers only (or empty)"); done = false; inp.focus(); return; }
+    const key = edKey(r.stn, t, k), old = edits[key];
+    const orig = old ? old.orig : cur;
+    if (old && v === old.orig) { delete edits[key]; rerunWithEdits(); await editsSave([], [key]); rerunWithEdits(); return; }   // typed the original back = revert
+    edits[key] = { v, orig, at: new Date(loggerNow()).toISOString().slice(0, 16).replace("T", " ") + " MST" };
+    rerunWithEdits();
+    await editsSave([{ k: key, v, orig }], []); rerunWithEdits();
+  };
+  inp.addEventListener("keydown", ev => { if (ev.key === "Enter") finish(true); else if (ev.key === "Escape") finish(false); });
+  inp.addEventListener("blur", () => finish(true));
+});
+$("detailTbl").addEventListener("click", async e => {
+  const a = e.target.closest ? e.target.closest("a.rv") : null; if (!a) return;
+  const td = a.closest("td"), key = edKey(selStn, +td.dataset.t, +td.dataset.k);
+  delete edits[key]; rerunWithEdits(); await editsSave([], [key]); rerunWithEdits();
+});
+$("report").addEventListener("click", async e => {
+  const b = e.target.closest ? e.target.closest("#edRevertAll") : null; if (!b) return;
+  if (!confirm("Put back the original value of every hand edit?")) return;
+  const keys = Object.keys(edits); edits = {}; rerunWithEdits(); await editsSave([], keys); rerunWithEdits();
+});
 /* ---------- click a card: open and scroll to its report section ---------- */
 $("cards").addEventListener("click", e => {
   const c = e.target.closest ? e.target.closest(".card.jump") : null;
@@ -1846,7 +1928,7 @@ async function loadAllSaved() {
   if (busy) return;
   const b = $("ghBtn"), t0 = Date.now(); b.disabled = true; b.innerHTML = "Loading all saved data ...<small>please wait</small>";
   try {
-    await Promise.all([loadWgetSaved(), loadFtsSaved(), loadDropsSaved(), avLoad(), msLoadLog()]);   // orangecore.net
+    await Promise.all([loadWgetSaved(), loadFtsSaved(), loadDropsSaved(), avLoad(), msLoadLog(), editsLoad()]);   // orangecore.net
     if (dropped.length) await processDropped(); else await go(false, true);         // GitHub logger data + check
     msRender(msLast ? msLast.date : msLatest());
     $("howHint").innerHTML = `<span class="c-grn">Loaded all saved data in ${((Date.now() - t0) / 1000).toFixed(1)} s</span> - IP logger data (GitHub), Wget and FTS (server), timeline and missing-stations logs${dropped.length ? ", plus " + dropped.length + " dropped file(s)" : ""}.`;
@@ -1857,7 +1939,7 @@ $("ghBtn").addEventListener("click", loadAllSaved);
 $("retryBtn").addEventListener("click", () => { const f = failedIds(); if (f.length) go(true, false, false, f); });
 $("bganBtn").addEventListener("click", () => { if (!BGAN_DISABLED && inBganWindow()) go(true, false, true); });
 // open the page with the last saved station IP data already loaded
-setTimeout(async () => { await Promise.all([loadWgetSaved(), loadFtsSaved(), loadDropsSaved(), avLoad()]); if (dropped.length) processDropped(); else go(false, true); }, 300);
+setTimeout(async () => { await Promise.all([loadWgetSaved(), loadFtsSaved(), loadDropsSaved(), avLoad(), editsLoad()]); if (dropped.length) processDropped(); else go(false, true); }, 300);
 
 /* ---------- Wget = ACIS hourly FIRES files, downloaded and KEPT on the server by acis_fetch.php ---------- */
 const WGET_PHP = "acis_fetch.php";
