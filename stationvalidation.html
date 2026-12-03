@@ -44,6 +44,7 @@
   .fprog .fpbar { display: flex; align-items: center; gap: 10px; margin-top: 4px; }
   .fhint { margin-top: 4px; }
   .fhint:empty { display: none; }
+  .impnew { display: inline-block; margin-top: 2px; color: #1e40af; } .impnew.none { color: var(--mute); }
   .imp { font-size: 12px; color: var(--ink); background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 6px; padding: 3px 8px; display: inline-block; }
   .wgetprog.ok #ftsTxt { color: var(--ok); } .wgetprog.fail #ftsTxt { color: var(--no); }
   #wfPanel progress.fail { accent-color: var(--no); }
@@ -592,7 +593,9 @@ $("howHint").innerHTML = `<b>Fetch Campbell Sci cellular</b> starts the <b>Stati
 /* ---------- workflow ---------- */
 function wfSay(m) {
   $("wfStatus").textContent = m;
-  const li = document.createElement("li"); li.textContent = new Date(loggerNow()).toISOString().slice(11, 19) + " MST  " + m; $("wfLog").appendChild(li);
+  const tm = new Date(loggerNow()).toISOString().slice(11, 19) + " MST  ", last = $("wfLog").lastElementChild;
+  if (last && last.dataset.m === m) { const n = (+last.dataset.n || 1) + 1; last.dataset.n = n; last.textContent = tm + m + `  (x${n})`; }   // same message again: update, don't add a line
+  else { const li = document.createElement("li"); li.dataset.m = m; li.textContent = tm + m; $("wfLog").appendChild(li); }
   $("wfLog").scrollTop = 1e6;
 }
 function wfBar(p, cls) { $("wfBar").value = p; $("wfBar").className = cls || ""; $("wfPct").textContent = Math.round(p) + "%"; }
@@ -1177,21 +1180,39 @@ $("srcLine").addEventListener("click", e => {
 });
 
 // (2026-12-02, CN) under each fetch button: how much of its data is in the system now (stations, hourly rows, time span)
+// "new from the last fetch": station-hours with values that were not in the system just before that fetch started
+const IMP_GRP = { go: g => g === "github", wget: g => g === "drop:wget_data_server.csv", fts: g => g === "drop:ftsfile_server.csv" };
+const impBase = {};                   // { go: { keys:Set, at:"17:40" }, ... }
+function impKeys(src) {
+  const o = new Set(); if (!R || !R.rows) return o;
+  for (const r of R.rows) if (r.ok && r.orig && r.orig.some(Boolean) && IMP_GRP[src](r.grp)) o.add(r.stn.toUpperCase() + "|" + r.t);
+  return o;
+}
+function impMark(src) { impBase[src] = { keys: impKeys(src), at: new Date(loggerNow()).toISOString().slice(11, 16) }; }
+function impNew(src) {
+  const b = impBase[src]; if (!b) return "";
+  const now = impKeys(src), add = [...now].filter(k => !b.keys.has(k));
+  if (!add.length) return ` <span class="impnew none">New from the fetch at ${b.at} MST: nothing new</span>`;
+  const st = new Set(add.map(k => k.split("|")[0])), ts = add.map(k => +k.split("|")[1]);
+  const hrs = new Set(ts).size, mx = Math.max(...ts), mn = Math.min(...ts);
+  return ` <span class="impnew" title="Station-hours with values that were not in the system before the fetch at ${b.at} MST (values changed in hours already there are not counted)">` +
+    `New from the fetch at ${b.at} MST: <b>+${add.length.toLocaleString()}</b> station-hours, <b>${st.size}</b> stations, ${hrs} hour${hrs > 1 ? "s" : ""} (${fmtT(mn).slice(5)}${mx > mn ? " &rarr; " + fmtT(mx).slice(5) : ""} MST)</span>`;
+}
 function drawImport() {
-  const show = (id, kinds, label) => {
+  const show = (id, kinds, label, src) => {
     const el = $(id); if (!el) return;
     const ss = R ? R.srcStats.filter(x => kinds.includes(x.kind)) : [];
     if (!ss.length) { el.innerHTML = ""; return; }
     const st = new Set(), wd = new Set(); let rows = 0, a = Infinity, b = -Infinity;
     ss.forEach(x => { rows += x.rows; x.stns.forEach(i => st.add(i)); x.withData.forEach(i => wd.add(i)); if (x.first < a) a = x.first; if (x.last > b) b = x.last; });
-    const hrs = isFinite(a) ? Math.round((b - a) / H) + 1 : 0;
+    const hrs = isFinite(a) ? Math.round((b - a) / H) + 1 : 0, nw = impNew(src);
     el.innerHTML = `<b>In the system (${label}):</b> <b>${wd.size}</b> stations with data` + (st.size > wd.size ? ` (${st.size} in the file${ss.length > 1 ? "s" : ""})` : "") +
       ` &middot; <b>${rows.toLocaleString()}</b> hourly rows` +
-      (isFinite(a) ? ` &middot; <b>${hrs}</b> hours: ${fmtT(a)} &rarr; ${fmtT(b)} MST` + (b > loggerNow() + H ? ` <span class="c-red" title="Some rows are stamped after the current MST time - a station clock is probably wrong (e.g. set to UTC)">(ahead of now - check the clock of a station)</span>` : "") : "");
+      (isFinite(a) ? ` &middot; <b>${hrs}</b> hours: ${fmtT(a)} &rarr; ${fmtT(b)} MST` + (b > loggerNow() + H ? ` <span class="c-red" title="Some rows are stamped after the current MST time - a station clock is probably wrong (e.g. set to UTC)">(ahead of now - check the clock of a station)</span>` : "") : "") + (nw ? "<br>" + nw : "");
   };
-  show("impGo", ["github"], "Campbell Sci cellular, GitHub");
-  show("impWget", ["wget"], "Wget");
-  show("impFts", ["fts"], "FTS");
+  show("impGo", ["github"], "Campbell Sci cellular, GitHub", "go");
+  show("impWget", ["wget"], "Wget", "wget");
+  show("impFts", ["fts"], "FTS", "fts");
 }
 function drawCards() {
   if (R && R.status) lastStatus = R.status;
@@ -1764,6 +1785,7 @@ async function go(fetchFirst, fromGitHub, bganOnly, onlyIds) {
   try {
     const records = Math.min(1000, (daysVal() + 1) * 24 + 6);
     if (fetchFirst) {
+      impMark("go");
       await runWorkflow(records, bganOnly, onlyIds);
       lastSource = "github";
     }
@@ -1894,7 +1916,7 @@ async function wgetViaGithub(n, say) {
 }
 async function fetchWget(opt = {}) {
   if (wgetBusy || (busy && !opt.force)) return;
-  wgetBusy = true; $("wgetBtn").disabled = true;
+  wgetBusy = true; $("wgetBtn").disabled = true; impMark("wget");
   const dates = wgetDates(), t0 = Date.now(), n = dates.length;
   let got = [], via = "GitHub", ghNote = "", runUrl = "", stage = "starting the GitHub run", timer, i = 0, dayStart = Date.now();
   const link = () => runUrl ? ` &nbsp;<a href="${esc(runUrl)}" target="_blank" rel="noopener">open run on GitHub</a>` : "";
@@ -1977,7 +1999,7 @@ function ftsProg(pct, txt, cls) {
 }
 async function fetchFts(opt = {}) {
   if (ftsBusy || (busy && !opt.force)) return null;
-  ftsBusy = true; $("ftsBtn").disabled = true; $("ftsBtn").textContent = "Fetching FTS ...";
+  ftsBusy = true; $("ftsBtn").disabled = true; $("ftsBtn").textContent = "Fetching FTS ..."; impMark("fts");
   const t0 = Date.now(), FTS_SECS = 20;        // typical download time (only for the bar)
   const tm = setInterval(() => { const s = (Date.now() - t0) / 1000; ftsProg(Math.min(85, s / FTS_SECS * 85), `<b>Downloading Ftsfile.csv from Elements 360</b> (through the server) ... ${Math.round(s)} s`); }, 500);
   ftsProg(2, "<b>Starting FTS download</b> ...");
