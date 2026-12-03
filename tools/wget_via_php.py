@@ -42,6 +42,10 @@ for d in dates:
         print(f"::error::{d}: HTTP {code} from the server, not JSON{hint}: {body[:200]!r}")
         fail += 1
         continue
+    if not day:
+        print(f"::warning::{d}: the server answered (HTTP {code}, {secs} s) but with no day in it: {body[:300]!r}")
+        fail += 1
+        continue
     if day.get("ok"):
         how = "new from ACIS" if day.get("from") == "acis" else "kept copy on the server"
         print(f"{d}: OK  {day.get('rows')} rows, {day.get('stations')} stations - {how}"
