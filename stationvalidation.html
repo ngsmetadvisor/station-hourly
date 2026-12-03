@@ -122,6 +122,12 @@
   /* report */
   details.rep { border-top: 1px solid var(--line); padding: 6px 0; }
   details.rep summary { cursor: pointer; font-weight: 600; }
+  .repgrp { margin: 18px 0 6px; border-left: 6px solid #64748b; padding: 0 0 4px 14px; }
+  .repgh { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; padding: 6px 0 8px; border-bottom: 2px solid var(--line); margin-bottom: 4px; }
+  .repgt { font-size: 20px; font-weight: 800; color: var(--ink); }
+  .repgs { font-size: 12px; color: var(--mute); }
+  .repgrp.g-fetch { border-left-color: #94a3b8; } .repgrp.g-broken { border-left-color: #dc2626; } .repgrp.g-auto { border-left-color: #2563eb; } .repgrp.g-hand { border-left-color: #6366f1; }
+  .repgrp.g-broken .repgt { color: #b91c1c; }
   a.stnl { color: inherit; text-decoration: underline dotted; cursor: pointer; font-weight: 700; } a.stnl:hover { color: var(--accent); text-decoration: underline; }
   .tt { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 9px; margin-left: 6px; vertical-align: 1px; white-space: nowrap; }
   .tt.th { background: #dcfce7; color: #166534; } .tt.tf { background: #dbeafe; color: #1e40af; }
@@ -1335,11 +1341,28 @@ function openStn(id, t) {
   updateSel(); drawDetail();
   $("detailPanel").scrollIntoView({ behavior: "smooth", block: "start" });
 }
+// report groups, in this order; sections inside a group follow the order of "match"
+const REP_GROUPS = [
+  { key: "fetch", title: "1. Fetching and data received", sub: "what each fetch brought in, loggers that did not answer, retries - for information, no need to review (closed)",
+    match: ["STATIONS WITH DATA", "WITH DATA BUT NOT IN", "STATIONS BY SOURCE", "LOGGERS NOT ANSWERING", "ANSWERED ON A RETRY", "BGAN STATIONS NOT CALLED", "BGAN STATIONS", "LOGGERS MISSING SOME FIELDS", "STATIONIP.CSV CHECKS", "STATIONS SCREENED OUT"] },
+  { key: "broken", title: "2. Broken stations and values to check", sub: "suspected broken stations (more than 3 h missing), zero records, extreme values - review these",
+    match: ["SUSPECTED BROKEN", "ZERO RECORDS", "MISSING, NOT INTERPOLATED", "EXTREME VALUES", "HEAVY PRECIP"] },
+  { key: "auto", title: "3. Automatic corrections", sub: "what the rules changed: interpolation, 06:00 max/min, rounding, wind speed and direction, removed rows",
+    match: ["MISSING HOURS INTERPOLATED", "06:00 MAX/MIN FILLED", "ROUNDING ISSUES FIXED", "CALM WIND", "WIND DIRECTION FILLED", "EMPTY WIND DIRECTION", "EMPTY RECORDS REMOVED"] },
+  { key: "hand", title: "4. Edited by hand", sub: "values you changed in the station table - used in Export processed data",
+    match: ["EDITED BY HAND"] },
+];
 function drawReport() {
-  const sec = (title, cls, lines, open, note) =>
-    `<details class="rep" ${open || lines.length ? "open" : ""}><summary class="${cls}">${title}</summary>` +   // any section with entries starts open
-    (note ? `<div class="c-mute" style="font-size:12px;margin-top:4px">${note}</div>` : "") +
-    (lines.length ? `<pre>${lines.map(stnLink).join("\n")}</pre>` : "") + "</details>";
+  // (2026-12-02, CN) every section goes into one of four groups (see REP_GROUPS), each with its own header
+  const secs = [];
+  const sec = (title, cls, lines, open, note) => {
+    const g = REP_GROUPS.find(x => x.match.some(m => title.startsWith(m))) || REP_GROUPS[0];
+    const opn = g.key !== "fetch" && (open || lines.length);     // the fetching group starts closed (nothing to review there)
+    secs.push({ g: g.key, title, html: `<details class="rep" ${opn ? "open" : ""}><summary class="${cls}">${title}</summary>` +
+      (note ? `<div class="c-mute" style="font-size:12px;margin-top:4px">${note}</div>` : "") +
+      (lines.length ? `<pre>${lines.map(stnLink).join("\n")}</pre>` : "") + "</details>", n: lines.length });
+    return "";
+  };
   const span = (cls, t) => `<span class="${cls}">${esc(t)}</span>`;
   const S = R.status?.stations || {};
   const down = Object.values(S).filter(s => !s.ok && !s.skipped && !R.excludeSet.has(s.id.toUpperCase())).sort((a, b) => a.id < b.id ? -1 : 1);
@@ -1410,7 +1433,7 @@ function drawReport() {
     const NAMES = { 5: "Temp", 6: "RH", 7: "WindDir", 8: "WindSpd", 9: "WindGust", 10: "Precip", 11: "maxTemp", 12: "minTemp", 13: "maxRH", 14: "minRH" };
     const el = Object.entries(edits).map(([k, e]) => { const [stn, t, c] = k.split("|"); return { stn, t: +t, c: +c, e }; })
       .sort((a, b) => a.stn < b.stn ? -1 : a.stn > b.stn ? 1 : a.t - b.t);
-    h += sec(`EDITED BY HAND: ${el.length} value(s)${T("kept on the " + (editsServer ? "server, every computer" : "this computer only"), "ta")}`, el.length ? "c-amb" : "",
+    h += sec(`EDITED BY HAND: ${el.length} value(s)${T(editsServer ? "kept on the server, every computer" : "kept on this computer only", "ta")}`, el.length ? "c-amb" : "",
       el.map(x => esc(`${x.stn.padEnd(5)} ${fmtT(x.t)}  ${NAMES[x.c].padEnd(9)} ${String(x.e.orig === "" ? "(blank)" : x.e.orig).padStart(8)} -> ${x.e.v === "" ? "(blank)" : x.e.v}   ${x.e.at || ""}`)), el.length > 0,
       "Double-click a value in the station table to edit it; the edited value is used in Export processed data (Export original data keeps the value as received). " +
       "&#8634; next to an edited value puts the original back." + (el.length ? ` <button class="btn" id="edRevertAll" style="padding:2px 10px;font-size:12px">Put back all ${el.length} original value(s)</button>` : ""));
@@ -1454,7 +1477,6 @@ function drawReport() {
     "An hourly value (F = T, G = RH) was outside the max/min on its own row, so it was set to that limit.");
   const ex = [...R.excludeSet].sort();
   h += sec(`STATIONS SCREENED OUT: ${ex.length ? ex.length : "none"}${tAll}`, "", ex.map(s => R.exCount[s] ? `${s.padEnd(5)} ${R.exCount[s]} rows removed` : span("c-mag", `${s.padEnd(5)} not found in the data - check the spelling`)), false);
-  h += `<div style="margin-top:10px;font-weight:700">PERFORMANCE REPORT</div>`;
   h += sec(`MISSING HOURS INTERPOLATED (gaps of ${MAX_GAP} h or less): ${ig.length} gaps, ${R.interpCells} cells, ${R.added} rows added${tAll}`, "", ig.map(x => esc(gapLine(x))), false,
     "Straight line between the hours either side (wind direction the short way round the compass).");
   h += sec(`MISSING, NOT INTERPOLATED (${MAX_GAP} h or less, at the start/end of the data): ${eg.length} gaps${tAll}`, "", eg.map(x => esc(gapLine(x))), false,
@@ -1497,7 +1519,16 @@ function drawReport() {
     sm(R.pcpList.length ? "am" : "ok", "Heavy precip", R.pcpList.length, "HEAVY PRECIP") +
     sm(R.hList.length ? "am" : "ok", "Empty wind direction", R.hList.length, "EMPTY WIND DIRECTION") +
     `</div></div>`;
-  $("report").innerHTML = summary + h;
+  const order = t => { const g = REP_GROUPS.find(x => x.match.some(m => t.startsWith(m))); const i = g ? g.match.findIndex(m => t.startsWith(m)) : 99; return i; };
+  const body = REP_GROUPS.map(g => {
+    const list = secs.filter(x => x.g === g.key).sort((a, b) => order(a.title) - order(b.title));
+    if (!list.length) return "";
+    const withEntries = list.filter(x => x.n > 0).length;
+    return `<div class="repgrp g-${g.key}"><div class="repgh"><span class="repgt">${g.title}</span>` +
+      `<span class="repgs">${g.sub}${withEntries ? ` &middot; <b>${withEntries}</b> of ${list.length} sections have entries` : " &middot; nothing listed"}</span></div>` +
+      list.map(x => x.html).join("") + "</div>";
+  }).join("");
+  $("report").innerHTML = summary + h + body;
 }
 
 $("report").addEventListener("click", e => { const a = e.target.closest ? e.target.closest("a.stnl") : null; if (a) { e.preventDefault(); openStn(a.dataset.stn, a.dataset.t ? +a.dataset.t : NaN); } });
