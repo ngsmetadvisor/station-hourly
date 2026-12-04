@@ -18,6 +18,12 @@ name: FTS (Elements 360) fetch
 
 on:
   workflow_dispatch:            # the Fetch FTS button and FETCH ALL start it this way
+    inputs:
+      run_all:
+        description: "Also start cellular and Wget, like the schedule (test)"
+        required: false
+        type: boolean
+        default: false
   schedule:
     - cron: '47 4,12,18 * * *'  # 04:47, 12:47 and 18:47 UTC: finishes just before 05z, 13z and 19z (odd minute, off the busy :00/:30 marks). GitHub cron is always UTC; change this line to change the schedule
 
@@ -52,7 +58,7 @@ jobs:
   start-others:
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    if: ${{ github.event_name == 'schedule' }}
+    if: ${{ github.event_name == 'schedule' || inputs.run_all == true }}
     steps:
       - name: Start cellular fetch (station_hourly.yml), BGAN stations skipped
         env:
