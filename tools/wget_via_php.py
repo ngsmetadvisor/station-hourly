@@ -26,7 +26,7 @@ for d in dates:
     url = f"{PHP}?date={d}&json=1"
     t0 = time.time()
     try:
-        req = urllib.request.Request(url, headers={"User-Agent": "station-hourly-github-wget/1.0", "Accept": "application/json"})
+        req = urllib.request.Request(url, headers={"User-Agent": "curl/8.5.0", "Accept": "application/json"})
         with urllib.request.urlopen(req, timeout=120) as r:
             body = r.read().decode("utf-8", "replace")
         code = 200
