@@ -1,0 +1,96 @@
+name: FTS (Elements 360) fetch
+
+# Put this file in the station-hourly repo at .github/workflows/fts_fetch.yml (same place as wget_fetch.yml).
+#
+# One-time setup: Settings > Secrets and variables > Actions > Variables > New repository variable
+#   Name:  FTS_URL
+#   Value: the full address of fts_fetch.php on orangecore.net (the same folder as stationvalidation.html)
+#
+# The Elements 360 login stays inside fts_fetch.php on the server. GitHub only asks the PHP to download
+# Ftsfile.csv and keep it; stationvalidation.html then reads the kept copy.
+#
+# On the schedule only (never when the Fetch FTS button or FETCH ALL starts this workflow), it also starts the other two
+# fetches, so one schedule runs all three: cellular (station_hourly.yml) and Wget (wget_fetch.yml).
+#   - BGAN stations are skipped in the cellular run. The list is built fresh each time from stationIP.csv: every row whose
+#     Telemetry column contains "Inmarsat" (this also catches "Inmarsat*NEW"; "Cellular*NEW" is not BGAN).
+#   - Optional repository variable CELLULAR_RECORDS (hourly records per logger, default 102 = 3 days like the page).
+#   - Wget days: 4 on Monday morning (Mountain time, covers the weekend), otherwise 1 - the same rule as the page.
+
+on:
+  workflow_dispatch:            # the Fetch FTS button and FETCH ALL start it this way
+  schedule:
+    - cron: '47 4,12,18 * * *'  # 04:47, 12:47 and 18:47 UTC: finishes just before 05z, 13z and 19z (odd minute, off the busy :00/:30 marks). GitHub cron is always UTC; change this line to change the schedule
+
+concurrency:
+  group: fts-fetch
+  cancel-in-progress: false     # a second run waits instead of cutting the first one off
+
+permissions:
+  contents: read
+  actions: write                # needed to start the other two workflows
+
+jobs:
+  fts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Ask fts_fetch.php to download Ftsfile.csv from Elements 360
+        env:
+          FTS_URL: ${{ vars.FTS_URL }}
+        run: |
+          set -euo pipefail
+          if [ -z "$FTS_URL" ]; then
+            echo "::error::Repository variable FTS_URL is not set (full address of fts_fetch.php)"
+            exit 1
+          fi
+          curl --fail-with-body --silent --show-error --retry 2 --retry-delay 10 --max-time 240 \
+               "${FTS_URL}?json=1" -o fts.json
+          # print the summary only, not the CSV text that is inside the reply
+          jq '{ok, from, stations, rows, saved_at, error}' fts.json
+          jq -e '.ok == true' fts.json > /dev/null || { echo "::error::fts_fetch.php did not return ok"; exit 1; }
+
+  start-others:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    if: ${{ github.event_name == 'schedule' }}
+    steps:
+      - name: Start cellular fetch (station_hourly.yml), BGAN stations skipped
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RECORDS: ${{ vars.CELLULAR_RECORDS || '102' }}
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --retry 2 --retry-delay 10 \
+               "https://raw.githubusercontent.com/ngsmetadvisor/chnwxproduct/refs/heads/main/stationIP.csv" -o stationIP.csv
+          BGAN=$(python3 - <<'PY'
+          import csv
+          ids = set()
+          for r in csv.DictReader(open("stationIP.csv", encoding="utf-8-sig", newline="")):
+              r = {(k or "").strip(): (v or "").strip() for k, v in r.items()}
+              if "inmarsat" in r.get("Telemetry", "").lower():
+                  sid = r.get("Stn. ID", "").upper().split("-")[0]       # "B4-C" -> "B4", same as the page
+                  if sid:
+                      ids.add(sid)
+          print(" ".join(sorted(ids)))
+          PY
+          )
+          echo "BGAN stations skipped: ${BGAN:-none}"
+          if [ -z "$BGAN" ]; then
+            echo "::error::No Inmarsat rows found in stationIP.csv - check the Telemetry column"
+            exit 1
+          fi
+          gh workflow run station_hourly.yml --ref main -f records="$RECORDS" -f bgan="$BGAN" \
+            -f include_bgan=false -f only_bgan=false -f bgan_window=false
+
+      - name: Start Wget (ACIS) fetch (wget_fetch.yml)
+        if: ${{ always() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          # Monday morning in Mountain time = Monday 12:47 and 18:47 UTC (not the 04:47 UTC run): 4 days, else 1
+          if [ "$(date -u +%u)" = "1" ] && [ "$(date -u +%H)" != "04" ]; then DAYS=4; else DAYS=1; fi
+          echo "Wget days: $DAYS"
+          gh workflow run wget_fetch.yml --ref main -f days="$DAYS"
