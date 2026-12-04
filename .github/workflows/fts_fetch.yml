@@ -96,7 +96,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          # Monday morning in Mountain time = Monday 12:47 and 18:47 UTC (not the 04:47 UTC run): 4 days, else 1
-          if [ "$(date -u +%u)" = "1" ] && [ "$(date -u +%H)" != "04" ]; then DAYS=4; else DAYS=1; fi
+          # Monday morning in Mountain time = Monday 12:47 and 18:47 UTC (not the 04:47 UTC run): 4 days, else 2
+          if [ "$(date -u +%u)" = "1" ] && [ "$(date -u +%H)" != "04" ]; then DAYS=4; else DAYS=2; fi
           echo "Wget days: $DAYS"
           gh workflow run wget_fetch.yml --ref main -f days="$DAYS"
