@@ -47,7 +47,7 @@ def in_bgan_window(now=None):
 WORKERS = 24          # loggers read at the same time
 DEFAULT_PORT = "8000"
 DATA_DIR = "data"
-KEEP_DAYS = 62        # daily files older than this are deleted
+KEEP_DAYS = 3         # daily files older than this are deleted (2026-12-09, CN: was 62)
 IP_RE = re.compile(r"^(?:\d{1,3}\.){3}\d{1,3}$")
 MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
