@@ -41,13 +41,10 @@ concurrency:
 jobs:
   fetch:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 8           # (2026-12-09, CN) was 20 - a stuck run is stopped sooner
     steps:
       - uses: actions/checkout@v4
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
+      # (2026-12-09, CN) no setup-python step: the runner's own Python 3 is used (saves 10-20 s)
 
       - name: Read Hourly tables from the loggers
         env:
@@ -57,7 +54,7 @@ jobs:
           BGAN_WINDOW: ${{ github.event.inputs.bgan_window || 'true' }}
           ONLY_BGAN: ${{ github.event.inputs.only_bgan || 'false' }}
           ONLY: ${{ github.event.inputs.only }}
-        run: python fetch_hourly_tables.py
+        run: python3 fetch_hourly_tables.py
 
       - name: Commit the data
         run: |
