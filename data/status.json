@@ -1,5 +1,5 @@
 {
- "fetched_at": "2026-12-17T19:54:12+00:00",
+ "fetched_at": "2026-12-17T21:28:44+00:00",
  "retry_at": "2026-12-17T19:55:50+00:00",
  "bgan_fetched_at": "2026-11-30T23:52:37+00:00",
  "records": 102,
@@ -94,10 +94,10 @@
    "flags": [],
    "ok": true,
    "error": "",
-   "ms": 2897,
+   "ms": 2188,
    "records": 102,
-   "first": "2026-12-13 07:00",
-   "last": "2026-12-17 12:00",
+   "first": "2026-12-13 09:00",
+   "last": "2026-12-17 14:00",
    "missingFields": []
   },
   "AMA": {
@@ -110,10 +110,10 @@
    "flags": [],
    "ok": true,
    "error": "",
-   "ms": 2487,
+   "ms": 1895,
    "records": 102,
-   "first": "2026-12-13 07:00",
-   "last": "2026-12-17 12:00",
+   "first": "2026-12-13 09:00",
+   "last": "2026-12-17 14:00",
    "missingFields": []
   },
   "ANA": {
@@ -126,10 +126,10 @@
    "flags": [],
    "ok": true,
    "error": "",
-   "ms": 2037,
+   "ms": 1517,
    "records": 102,
-   "first": "2026-12-09 12:00",
-   "last": "2026-12-17 12:00",
+   "first": "2026-12-09 14:00",
+   "last": "2026-12-17 14:00",
    "missingFields": []
   },
   "AWA": {
@@ -157,10 +157,10 @@
    "flags": [],
    "ok": true,
    "error": "",
-   "ms": 6267,
+   "ms": 1424,
    "records": 102,
-   "first": "2026-12-13 07:00",
-   "last": "2026-12-17 12:00",
+   "first": "2026-12-13 09:00",
+   "last": "2026-12-17 14:00",
    "missingFields": []
   },
   "B7": {
@@ -173,10 +173,10 @@
    "flags": [],
    "ok": true,
    "error": "",
-   "ms": 2667,
+   "ms": 2564,
    "records": 102,
-   "first": "2026-12-13 07:00",
-   "last": "2026-12-17 12:00",
+   "first": "2026-12-13 09:00",
+   "last": "2026-12-17 14:00",
    "missingFields": []
   },
   "BCA": {
@@ -207,10 +207,10 @@
    "flags": [],
    "ok": true,
    "error": "",
-   "ms": 8861,
+   "ms": 8957,
    "records": 102,
-   "first": "2026-12-13 07:00",
-   "last": "2026-12-17 12:00",
+   "first": "2026-12-13 09:00",
+   "last": "2026-12-17 14:00",
    "missingFields": []
   },
   "BFA": {
@@ -274,10 +274,10 @@
    "flags": [],
    "ok": true,
    "error": "",
-   "ms": 8827,
+   "ms": 8542,
    "records": 102,
-   "first": "2026-12-13 07:00",
-   "last": "2026-12-17 12:00",
+   "first": "2026-12-13 09:00",
+   "last": "2026-12-17 14:00",
    "missingFields": []
   },
   "BRA": {
@@ -290,10 +290,10 @@
    "flags": [],
    "ok": true,
    "error": "",
-   "ms": 8815,
+   "ms": 8487,
    "records": 102,
-   "first": "2026-12-13 07:00",
-   "last": "2026-12-17 12:00",
+   "first": "2026-12-13 09:00",
+   "last": "2026-12-17 14:00",
    "missingFields": []
   },
   "BSA": {
@@ -306,10 +306,10 @@
    "flags": [],
    "ok": true,
    "error": "",
-   "ms": 2906,
+   "ms": 2155,
    "records": 102,
-   "first": "2026-12-13 07:00",
-   "last": "2026-12-17 12:00",
+   "first": "2026-12-13 09:00",
+   "last": "2026-12-17 14:00",
    "missingFields": []
   },
   "BTA": {
@@ -322,10 +322,10 @@
    "flags": [],
    "ok": true,
    "error": "",
-   "ms": 8699,
+   "ms": 8936,
    "records": 102,
-   "first": "2026-12-13 07:00",
-   "last": "2026-12-17 12:00",
+   "first": "2026-12-13 09:00",
+   "last": "2026-12-17 14:00",
    "missingFields": []
   },
   "BZA": {
@@ -338,10 +338,10 @@
    "flags": [],
    "ok": true,
    "error": "",
-   "ms": 8153,
+   "ms": 27890,
    "records": 102,
-   "first": "2026-12-13 07:00",
-   "last": "2026-12-17 12:00",
+   "first": "2026-12-13 09:00",
+   "last": "2026-12-17 14:00",
    "missingFields": []
   },
   "C1": {
@@ -367,13 +367,15 @@
    "url": "http://96.1.64.165:8000/command=TableDisplay&table=Hourly&records=102",
    "bgan": false,
    "flags": [],
-   "ok": true,
-   "error": "",
-   "ms": 13566,
-   "records": 102,
-   "first": "2026-12-13 07:00",
-   "last": "2026-12-17 12:00",
-   "missingFields": []
+   "ok": false,
+   "error": "timed out (after 2 tries)",
+   "ms": null,
+   "records": 0,
+   "first": "",
+   "last": "",
+   "missingFields": [],
+   "attempts": 2,
+   "lastGood": "2026-12-17 12:00"
   },
   "C3": {
    "id": "C3",
@@ -383,13 +385,15 @@
    "url": "http://96.1.107.255:8000/command=TableDisplay&table=Hourly&records=102",
    "bgan": false,
    "flags": [],
-   "ok": true,
-   "error": "",
-   "ms": 10419,
-   "records": 102,
-   "first": "2026-12-13 07:00",
-   "last": "2026-12-17 12:00",
-   "missingFields": []
+   "ok": false,
+   "error": "timed out (after 2 tries)",
+   "ms": null,
+   "records": 0,
+   "first": "",
+   "last": "",
+   "missingFields": [],
+   "attempts": 2,
+   "lastGood": "2026-12-17 12:00"
   },
   "C5": {
    "id": "C5",
@@ -399,13 +403,15 @@
    "url": "http://96.1.106.45:8000/command=TableDisplay&table=Hourly&records=102",
    "bgan": false,
    "flags": [],
-   "ok": true,
-   "error": "",
-   "ms": 2107,
-   "records": 102,
-   "first": "2026-12-13 07:00",
-   "last": "2026-12-17 12:00",
-   "missingFields": []
+   "ok": false,
+   "error": "[Errno 104] Connection reset by peer (after 2 tries)",
+   "ms": null,
+   "records": 0,
+   "first": "",
+   "last": "",
+   "missingFields": [],
+   "attempts": 2,
+   "lastGood": "2026-12-17 12:00"
   },
   "CAA": {
    "id": "CAA",
@@ -417,10 +423,10 @@
    "flags": [],
    "ok": true,
    "error": "",
-   "ms": 9367,
+   "ms": 9255,
    "records": 102,
-   "first": "2026-12-13 07:00",
-   "last": "2026-12-17 12:00",
+   "first": "2026-12-13 09:00",
+   "last": "2026-12-17 14:00",
    "missingFields": []
   },
   "CCA": {
@@ -433,10 +439,10 @@
    "flags": [],
    "ok": true,
    "error": "",
-   "ms": 9123,
+   "ms": 8553,
    "records": 102,
-   "first": "2026-12-13 07:00",
-   "last": "2026-12-17 12:00",
+   "first": "2026-12-13 09:00",
+   "last": "2026-12-17 14:00",
    "missingFields": []
   },
   "CLA": {
@@ -449,10 +455,10 @@
    "flags": [],
    "ok": true,
    "error": "",
-   "ms": 3517,
+   "ms": 1572,
    "records": 102,
-   "first": "2026-12-12 23:00",
-   "last": "2026-12-17 12:00",
+   "first": "2026-12-13 01:00",
+   "last": "2026-12-17 14:00",
    "missingFields": []
   },
   "CNA": {
@@ -465,10 +471,10 @@
    "flags": [],
    "ok": true,
    "error": "",
-   "ms": 23820,
+   "ms": 1968,
    "records": 102,
-   "first": "2026-12-13 07:00",
-   "last": "2026-12-17 12:00",
+   "first": "2026-12-13 09:00",
+   "last": "2026-12-17 14:00",
    "missingFields": []
   },
   "CPA": {
@@ -479,13 +485,15 @@
    "url": "http://96.1.108.166:8000/command=TableDisplay&table=Hourly&records=102",
    "bgan": false,
    "flags": [],
-   "ok": true,
-   "error": "",
-   "ms": 47962,
-   "records": 102,
-   "first": "2026-12-13 07:00",
-   "last": "2026-12-17 12:00",
-   "missingFields": []
+   "ok": false,
+   "error": "timed out (after 2 tries)",
+   "ms": null,
+   "records": 0,
+   "first": "",
+   "last": "",
+   "missingFields": [],
+   "attempts": 2,
+   "lastGood": "2026-12-17 12:00"
   },
   "CRA": {
    "id": "CRA",
@@ -513,15 +521,13 @@
    "url": "http://96.1.98.181:8000/command=TableDisplay&table=Hourly&records=102",
    "bgan": false,
    "flags": [],
-   "ok": false,
-   "error": "timed out (after 2 tries)",
-   "ms": null,
-   "records": 0,
-   "first": "",
-   "last": "",
-   "missingFields": [],
-   "attempts": 2,
-   "lastGood": "2026-12-17 12:00"
+   "ok": true,
+   "error": "",
+   "ms": 9138,
+   "records": 102,
+   "first": "2026-12-13 09:00",
+   "last": "2026-12-17 14:00",
+   "missingFields": []
   },
   "CYA": {
    "id": "CYA",
@@ -533,10 +539,10 @@
    "flags": [],
    "ok": true,
    "error": "",
-   "ms": 1905,
+   "ms": 3480,
    "records": 102,
-   "first": "2026-12-13 07:00",
-   "last": "2026-12-17 12:00",
+   "first": "2026-12-13 09:00",
+   "last": "2026-12-17 14:00",
    "missingFields": []
   },
   "DHA": {
@@ -549,10 +555,10 @@
    "flags": [],
    "ok": true,
    "error": "",
-   "ms": 6169,
+   "ms": 1758,
    "records": 102,
-   "first": "2026-12-13 07:00",
-   "last": "2026-12-17 12:00",
+   "first": "2026-12-13 09:00",
+   "last": "2026-12-17 14:00",
    "missingFields": []
   },
   "DMA": {
@@ -565,10 +571,10 @@
    "flags": [],
    "ok": true,
    "error": "",
-   "ms": 2468,
+   "ms": 1914,
    "records": 102,
-   "first": "2026-12-13 07:00",
-   "last": "2026-12-17 12:00",
+   "first": "2026-12-13 09:00",
+   "last": "2026-12-17 14:00",
    "missingFields": []
   },
   "E1": {
@@ -581,10 +587,10 @@
    "flags": [],
    "ok": true,
    "error": "",
-   "ms": 2677,
+   "ms": 25340,
    "records": 102,
-   "first": "2026-12-13 07:00",
-   "last": "2026-12-17 12:00",
+   "first": "2026-12-13 09:00",
+   "last": "2026-12-17 14:00",
    "missingFields": []
   },
   "E5": {
@@ -615,10 +621,10 @@
    "flags": [],
    "ok": true,
    "error": "",
-   "ms": 8845,
+   "ms": 8863,
    "records": 102,
-   "first": "2026-12-13 07:00",
-   "last": "2026-12-17 12:00",
+   "first": "2026-12-13 09:00",
+   "last": "2026-12-17 14:00",
    "missingFields": []
   },
   "EAA": {
@@ -631,10 +637,10 @@
    "flags": [],
    "ok": true,
    "error": "",
-   "ms": 2177,
+   "ms": 15845,
    "records": 102,
-   "first": "2026-12-13 07:00",
-   "last": "2026-12-17 12:00",
+   "first": "2026-12-13 09:00",
+   "last": "2026-12-17 14:00",
    "missingFields": []
   },
   "ECA": {
@@ -647,10 +653,10 @@
    "flags": [],
    "ok": true,
    "error": "",
-   "ms": 9703,
+   "ms": 11776,
    "records": 102,
-   "first": "2026-12-13 07:00",
-   "last": "2026-12-17 12:00",
+   "first": "2026-12-13 09:00",
+   "last": "2026-12-17 14:00",
    "missingFields": []
   },
   "EHA": {
@@ -663,10 +669,10 @@
    "flags": [],
    "ok": true,
    "error": "",
-   "ms": 10727,
+   "ms": 8614,
    "records": 102,
-   "first": "2026-12-13 08:00",
-   "last": "2026-12-17 13:00",
+   "first": "2026-12-13 09:00",
+   "last": "2026-12-17 14:00",
    "missingFields": []
   },
   "ELA": {
@@ -747,10 +753,10 @@
    "flags": [],
    "ok": true,
    "error": "",
-   "ms": 8631,
+   "ms": 9167,
    "records": 102,
-   "first": "2026-12-13 07:00",
-   "last": "2026-12-17 12:00",
+   "first": "2026-12-13 09:00",
+   "last": "2026-12-17 14:00",
    "missingFields": []
   },
   "FNA": {
@@ -763,10 +769,10 @@
    "flags": [],
    "ok": true,
    "error": "",
-   "ms": 2863,
+   "ms": 6455,
    "records": 102,
-   "first": "2026-12-13 07:00",
-   "last": "2026-12-17 12:00",
+   "first": "2026-12-13 09:00",
+   "last": "2026-12-17 14:00",
    "missingFields": []
   },
   "FOA": {
@@ -779,10 +785,10 @@
    "flags": [],
    "ok": true,
    "error": "",
-   "ms": 2188,
+   "ms": 1721,
    "records": 102,
-   "first": "2026-12-13 07:00",
-   "last": "2026-12-17 12:00",
+   "first": "2026-12-13 09:00",
+   "last": "2026-12-17 14:00",
    "missingFields": []
   },
   "FPA": {
@@ -795,10 +801,10 @@
    "flags": [],
    "ok": true,
    "error": "",
-   "ms": 10021,
+   "ms": 9048,
    "records": 102,
-   "first": "2026-12-13 07:00",
-   "last": "2026-12-17 12:00",
+   "first": "2026-12-13 09:00",
+   "last": "2026-12-17 14:00",
    "missingFields": []
   },
   "FSA": {
@@ -811,10 +817,10 @@
    "flags": [],
    "ok": true,
    "error": "",
-   "ms": 11096,
+   "ms": 10590,
    "records": 102,
-   "first": "2026-12-13 07:00",
-   "last": "2026-12-17 12:00",
+   "first": "2026-12-13 09:00",
+   "last": "2026-12-17 14:00",
    "missingFields": []
   },
   "FTA": {
@@ -825,13 +831,15 @@
    "url": "http://96.1.97.141:8000/command=TableDisplay&table=Hourly&records=102",
    "bgan": false,
    "flags": [],
-   "ok": true,
-   "error": "",
-   "ms": 9815,
-   "records": 102,
-   "first": "2026-12-13 07:00",
-   "last": "2026-12-17 12:00",
-   "missingFields": []
+   "ok": false,
+   "error": "timed out (after 2 tries)",
+   "ms": null,
+   "records": 0,
+   "first": "",
+   "last": "",
+   "missingFields": [],
+   "attempts": 2,
+   "lastGood": "2026-12-17 12:00"
   },
   "GFA": {
    "id": "GFA",
@@ -858,10 +866,10 @@
    "flags": [],
    "ok": true,
    "error": "",
-   "ms": 2114,
+   "ms": 14196,
    "records": 102,
-   "first": "2026-12-13 07:00",
-   "last": "2026-12-17 12:00",
+   "first": "2026-12-13 09:00",
+   "last": "2026-12-17 14:00",
    "missingFields": []
   },
   "GTA": {
@@ -874,10 +882,10 @@
    "flags": [],
    "ok": true,
    "error": "",
-   "ms": 2321,
+   "ms": 1804,
    "records": 102,
-   "first": "2026-12-13 07:00",
-   "last": "2026-12-17 12:00",
+   "first": "2026-12-13 09:00",
+   "last": "2026-12-17 14:00",
    "missingFields": []
   },
   "HHA": {
@@ -890,10 +898,10 @@
    "flags": [],
    "ok": true,
    "error": "",
-   "ms": 9030,
+   "ms": 9033,
    "records": 102,
-   "first": "2026-12-13 07:00",
-   "last": "2026-12-17 12:00",
+   "first": "2026-12-13 09:00",
+   "last": "2026-12-17 14:00",
    "missingFields": []
   },
   "HKA": {
@@ -906,10 +914,10 @@
    "flags": [],
    "ok": true,
    "error": "",
-   "ms": 9290,
+   "ms": 8563,
    "records": 102,
-   "first": "2026-12-13 07:00",
-   "last": "2026-12-17 12:00",
+   "first": "2026-12-13 09:00",
+   "last": "2026-12-17 14:00",
    "missingFields": []
   },
   "HLA": {
@@ -922,10 +930,10 @@
    "flags": [],
    "ok": true,
    "error": "",
-   "ms": 2191,
+   "ms": 7925,
    "records": 102,
-   "first": "2026-12-13 07:00",
-   "last": "2026-12-17 12:00",
+   "first": "2026-12-13 09:00",
+   "last": "2026-12-17 14:00",
    "missingFields": []
   },
   "HRA": {
@@ -953,10 +961,10 @@
    "flags": [],
    "ok": true,
    "error": "",
-   "ms": 2138,
+   "ms": 1743,
    "records": 102,
-   "first": "2026-12-13 07:00",
-   "last": "2026-12-17 12:00",
+   "first": "2026-12-13 09:00",
+   "last": "2026-12-17 14:00",
    "missingFields": []
   },
   "IMA": {
@@ -969,10 +977,10 @@
    "flags": [],
    "ok": true,
    "error": "",
-   "ms": 2504,
+   "ms": 1870,
    "records": 102,
-   "first": "2026-12-13 07:00",
-   "last": "2026-12-17 12:00",
+   "first": "2026-12-13 09:00",
+   "last": "2026-12-17 14:00",
    "missingFields": []
   },
   "KAA": {
@@ -1005,10 +1013,10 @@
    "flags": [],
    "ok": true,
    "error": "",
-   "ms": 9106,
+   "ms": 8666,
    "records": 102,
-   "first": "2026-12-13 07:00",
-   "last": "2026-12-17 12:00",
+   "first": "2026-12-13 09:00",
+   "last": "2026-12-17 14:00",
    "missingFields": []
   },
   "KEA": {
@@ -1021,10 +1029,10 @@
    "flags": [],
    "ok": true,
    "error": "",
-   "ms": 9717,
+   "ms": 9087,
    "records": 102,
-   "first": "2026-12-13 07:00",
-   "last": "2026-12-17 12:00",
+   "first": "2026-12-13 09:00",
+   "last": "2026-12-17 14:00",
    "missingFields": []
   },
   "KMA": {
@@ -1037,10 +1045,10 @@
    "flags": [],
    "ok": true,
    "error": "",
-   "ms": 9095,
+   "ms": 9484,
    "records": 102,
-   "first": "2026-12-13 07:00",
-   "last": "2026-12-17 12:00",
+   "first": "2026-12-13 09:00",
+   "last": "2026-12-17 14:00",
    "missingFields": []
   },
   "L3": {
@@ -1101,10 +1109,10 @@
    "flags": [],
    "ok": true,
    "error": "",
-   "ms": 1978,
+   "ms": 1599,
    "records": 102,
-   "first": "2026-12-13 07:00",
-   "last": "2026-12-17 12:00",
+   "first": "2026-12-13 09:00",
+   "last": "2026-12-17 14:00",
    "missingFields": []
   },
   "MBA": {
@@ -1117,10 +1125,10 @@
    "flags": [],
    "ok": true,
    "error": "",
-   "ms": 1966,
+   "ms": 1690,
    "records": 102,
-   "first": "2026-12-13 07:00",
-   "last": "2026-12-17 12:00",
+   "first": "2026-12-13 09:00",
+   "last": "2026-12-17 14:00",
    "missingFields": []
   },
   "MDA": {
@@ -1133,10 +1141,10 @@
    "flags": [],
    "ok": true,
    "error": "",
-   "ms": 2124,
+   "ms": 1587,
    "records": 102,
-   "first": "2026-12-13 07:00",
-   "last": "2026-12-17 12:00",
+   "first": "2026-12-13 09:00",
+   "last": "2026-12-17 14:00",
    "missingFields": []
   },
   "MLA": {
@@ -1149,10 +1157,10 @@
    "flags": [],
    "ok": true,
    "error": "",
-   "ms": 7215,
+   "ms": 1783,
    "records": 102,
-   "first": "2026-12-13 07:00",
-   "last": "2026-12-17 12:00",
+   "first": "2026-12-13 09:00",
+   "last": "2026-12-17 14:00",
    "missingFields": []
   },
   "MOA": {
@@ -1165,12 +1173,11 @@
    "flags": [],
    "ok": true,
    "error": "",
-   "ms": 24630,
+   "ms": 2127,
    "records": 102,
-   "first": "2026-12-13 07:00",
-   "last": "2026-12-17 12:00",
-   "missingFields": [],
-   "attempts": 2
+   "first": "2026-12-13 09:00",
+   "last": "2026-12-17 14:00",
+   "missingFields": []
   },
   "MPA": {
    "id": "MPA",
@@ -1233,10 +1240,10 @@
    "flags": [],
    "ok": true,
    "error": "",
-   "ms": 16834,
+   "ms": 18261,
    "records": 102,
-   "first": "2026-12-13 07:00",
-   "last": "2026-12-17 12:00",
+   "first": "2026-12-13 09:00",
+   "last": "2026-12-17 14:00",
    "missingFields": []
   },
   "NMA": {
@@ -1269,10 +1276,10 @@
    "flags": [],
    "ok": true,
    "error": "",
-   "ms": 9063,
+   "ms": 8916,
    "records": 102,
-   "first": "2026-12-13 07:00",
-   "last": "2026-12-17 12:00",
+   "first": "2026-12-13 09:00",
+   "last": "2026-12-17 14:00",
    "missingFields": []
   },
   "OLA": {
@@ -1285,10 +1292,10 @@
    "flags": [],
    "ok": true,
    "error": "",
-   "ms": 11935,
+   "ms": 11251,
    "records": 102,
-   "first": "2026-12-13 07:00",
-   "last": "2026-12-17 12:00",
+   "first": "2026-12-13 09:00",
+   "last": "2026-12-17 14:00",
    "missingFields": []
   },
   "PAA": {
@@ -1301,10 +1308,10 @@
    "flags": [],
    "ok": true,
    "error": "",
-   "ms": 9230,
+   "ms": 8904,
    "records": 102,
-   "first": "2026-12-13 08:00",
-   "last": "2026-12-17 13:00",
+   "first": "2026-12-13 10:00",
+   "last": "2026-12-17 15:00",
    "missingFields": []
   },
   "PDA": {
@@ -1347,10 +1354,10 @@
    "flags": [],
    "ok": true,
    "error": "",
-   "ms": 11709,
+   "ms": 11796,
    "records": 102,
-   "first": "2026-12-13 07:00",
-   "last": "2026-12-17 12:00",
+   "first": "2026-12-13 09:00",
+   "last": "2026-12-17 14:00",
    "missingFields": []
   },
   "PUA": {
@@ -1363,10 +1370,10 @@
    "flags": [],
    "ok": true,
    "error": "",
-   "ms": 2082,
+   "ms": 2014,
    "records": 102,
-   "first": "2026-12-13 07:00",
-   "last": "2026-12-17 12:00",
+   "first": "2026-12-13 09:00",
+   "last": "2026-12-17 14:00",
    "missingFields": []
   },
   "PYA": {
@@ -1379,10 +1386,10 @@
    "flags": [],
    "ok": true,
    "error": "",
-   "ms": 8874,
+   "ms": 8291,
    "records": 102,
-   "first": "2026-12-13 07:00",
-   "last": "2026-12-17 12:00",
+   "first": "2026-12-13 09:00",
+   "last": "2026-12-17 14:00",
    "missingFields": []
   },
   "R1": {
@@ -1395,10 +1402,10 @@
    "flags": [],
    "ok": true,
    "error": "",
-   "ms": 2546,
+   "ms": 1948,
    "records": 102,
-   "first": "2026-12-13 07:00",
-   "last": "2026-12-17 12:00",
+   "first": "2026-12-13 09:00",
+   "last": "2026-12-17 14:00",
    "missingFields": []
   },
   "R2": {
@@ -1426,10 +1433,10 @@
    "flags": [],
    "ok": true,
    "error": "",
-   "ms": 2147,
+   "ms": 1850,
    "records": 102,
-   "first": "2026-12-13 07:00",
-   "last": "2026-12-17 12:00",
+   "first": "2026-12-13 09:00",
+   "last": "2026-12-17 14:00",
    "missingFields": []
   },
   "REA": {
@@ -1442,10 +1449,10 @@
    "flags": [],
    "ok": true,
    "error": "",
-   "ms": 9670,
+   "ms": 11205,
    "records": 102,
-   "first": "2026-12-13 07:00",
-   "last": "2026-12-17 12:00",
+   "first": "2026-12-13 09:00",
+   "last": "2026-12-17 14:00",
    "missingFields": []
   },
   "RHA": {
@@ -1458,10 +1465,10 @@
    "flags": [],
    "ok": true,
    "error": "",
-   "ms": 8551,
+   "ms": 10831,
    "records": 102,
-   "first": "2026-12-13 07:00",
-   "last": "2026-12-17 12:00",
+   "first": "2026-12-13 09:00",
+   "last": "2026-12-17 14:00",
    "missingFields": []
   },
   "RKA": {
@@ -1474,10 +1481,10 @@
    "flags": [],
    "ok": true,
    "error": "",
-   "ms": 8960,
+   "ms": 9762,
    "records": 102,
-   "first": "2026-12-13 07:00",
-   "last": "2026-12-17 12:00",
+   "first": "2026-12-13 09:00",
+   "last": "2026-12-17 14:00",
    "missingFields": []
   },
   "S2": {
@@ -1507,10 +1514,10 @@
    "flags": [],
    "ok": true,
    "error": "",
-   "ms": 8769,
+   "ms": 8812,
    "records": 102,
-   "first": "2026-12-13 07:00",
-   "last": "2026-12-17 12:00",
+   "first": "2026-12-13 09:00",
+   "last": "2026-12-17 14:00",
    "missingFields": []
   },
   "S5": {
@@ -1523,10 +1530,10 @@
    "flags": [],
    "ok": true,
    "error": "",
-   "ms": 9588,
+   "ms": 8827,
    "records": 102,
-   "first": "2026-12-13 07:00",
-   "last": "2026-12-17 12:00",
+   "first": "2026-12-13 09:00",
+   "last": "2026-12-17 14:00",
    "missingFields": []
   },
   "S6": {
@@ -1539,10 +1546,10 @@
    "flags": [],
    "ok": true,
    "error": "",
-   "ms": 2348,
+   "ms": 6139,
    "records": 102,
-   "first": "2026-12-13 07:00",
-   "last": "2026-12-17 12:00",
+   "first": "2026-12-13 09:00",
+   "last": "2026-12-17 14:00",
    "missingFields": []
   },
   "S7": {
@@ -1555,10 +1562,10 @@
    "flags": [],
    "ok": true,
    "error": "",
-   "ms": 2871,
+   "ms": 2155,
    "records": 102,
-   "first": "2026-12-13 07:00",
-   "last": "2026-12-17 12:00",
+   "first": "2026-12-13 09:00",
+   "last": "2026-12-17 14:00",
    "missingFields": []
   },
   "SAA": {
@@ -1571,10 +1578,10 @@
    "flags": [],
    "ok": true,
    "error": "",
-   "ms": 8494,
+   "ms": 9070,
    "records": 102,
-   "first": "2026-12-13 07:00",
-   "last": "2026-12-17 12:00",
+   "first": "2026-12-13 09:00",
+   "last": "2026-12-17 14:00",
    "missingFields": []
   },
   "SDA": {
@@ -1587,10 +1594,10 @@
    "flags": [],
    "ok": true,
    "error": "",
-   "ms": 2403,
+   "ms": 2203,
    "records": 102,
-   "first": "2026-12-13 07:00",
-   "last": "2026-12-17 12:00",
+   "first": "2026-12-13 09:00",
+   "last": "2026-12-17 14:00",
    "missingFields": []
   },
   "SEA": {
@@ -1618,10 +1625,10 @@
    "flags": [],
    "ok": true,
    "error": "",
-   "ms": 11946,
+   "ms": 12352,
    "records": 102,
-   "first": "2026-12-13 07:00",
-   "last": "2026-12-17 12:00",
+   "first": "2026-12-13 09:00",
+   "last": "2026-12-17 14:00",
    "missingFields": []
   },
   "SIA": {
@@ -1634,10 +1641,10 @@
    "flags": [],
    "ok": true,
    "error": "",
-   "ms": 15785,
+   "ms": 6481,
    "records": 102,
-   "first": "2026-12-13 07:00",
-   "last": "2026-12-17 12:00",
+   "first": "2026-12-13 09:00",
+   "last": "2026-12-17 14:00",
    "missingFields": []
   },
   "SNA": {
@@ -1650,10 +1657,10 @@
    "flags": [],
    "ok": true,
    "error": "",
-   "ms": 9079,
+   "ms": 8692,
    "records": 102,
-   "first": "2026-12-13 07:00",
-   "last": "2026-12-17 12:00",
+   "first": "2026-12-13 09:00",
+   "last": "2026-12-17 14:00",
    "missingFields": []
   },
   "SPA": {
@@ -1666,10 +1673,10 @@
    "flags": [],
    "ok": true,
    "error": "",
-   "ms": 8820,
+   "ms": 9299,
    "records": 102,
-   "first": "2026-12-13 07:00",
-   "last": "2026-12-17 12:00",
+   "first": "2026-12-13 09:00",
+   "last": "2026-12-17 14:00",
    "missingFields": []
   },
   "SQA": {
@@ -1682,10 +1689,10 @@
    "flags": [],
    "ok": true,
    "error": "",
-   "ms": 12988,
+   "ms": 12891,
    "records": 102,
-   "first": "2026-12-13 07:00",
-   "last": "2026-12-17 12:00",
+   "first": "2026-12-13 09:00",
+   "last": "2026-12-17 14:00",
    "missingFields": []
   },
   "STA": {
@@ -1698,10 +1705,10 @@
    "flags": [],
    "ok": true,
    "error": "",
-   "ms": 2196,
+   "ms": 7979,
    "records": 102,
-   "first": "2026-12-13 07:00",
-   "last": "2026-12-17 12:00",
+   "first": "2026-12-13 09:00",
+   "last": "2026-12-17 14:00",
    "missingFields": []
   },
   "SUA": {
@@ -1714,10 +1721,10 @@
    "flags": [],
    "ok": true,
    "error": "",
-   "ms": 6415,
+   "ms": 3031,
    "records": 102,
-   "first": "2026-12-13 07:00",
-   "last": "2026-12-17 12:00",
+   "first": "2026-12-13 09:00",
+   "last": "2026-12-17 14:00",
    "missingFields": []
   },
   "SVA": {
@@ -1728,13 +1735,15 @@
    "url": "http://96.1.97.142:8000/command=TableDisplay&table=Hourly&records=102",
    "bgan": false,
    "flags": [],
-   "ok": true,
-   "error": "",
-   "ms": 9371,
-   "records": 102,
-   "first": "2026-12-13 07:00",
-   "last": "2026-12-17 12:00",
-   "missingFields": []
+   "ok": false,
+   "error": "timed out (after 2 tries)",
+   "ms": null,
+   "records": 0,
+   "first": "",
+   "last": "",
+   "missingFields": [],
+   "attempts": 2,
+   "lastGood": "2026-12-17 12:00"
   },
   "SWA": {
    "id": "SWA",
@@ -1746,10 +1755,10 @@
    "flags": [],
    "ok": true,
    "error": "",
-   "ms": 8756,
+   "ms": 8774,
    "records": 102,
-   "first": "2026-12-13 07:00",
-   "last": "2026-12-17 12:00",
+   "first": "2026-12-13 09:00",
+   "last": "2026-12-17 14:00",
    "missingFields": []
   },
   "TMA": {
@@ -1762,10 +1771,10 @@
    "flags": [],
    "ok": true,
    "error": "",
-   "ms": 8853,
+   "ms": 8568,
    "records": 102,
-   "first": "2026-12-13 07:00",
-   "last": "2026-12-17 12:00",
+   "first": "2026-12-13 09:00",
+   "last": "2026-12-17 14:00",
    "missingFields": []
   },
   "TPA": {
@@ -1778,10 +1787,10 @@
    "flags": [],
    "ok": true,
    "error": "",
-   "ms": 9201,
+   "ms": 8888,
    "records": 102,
-   "first": "2026-12-13 08:00",
-   "last": "2026-12-17 13:00",
+   "first": "2026-12-13 09:00",
+   "last": "2026-12-17 14:00",
    "missingFields": []
   },
   "TSA": {
@@ -1794,10 +1803,10 @@
    "flags": [],
    "ok": true,
    "error": "",
-   "ms": 2374,
+   "ms": 1916,
    "records": 102,
-   "first": "2026-12-13 07:00",
-   "last": "2026-12-17 12:00",
+   "first": "2026-12-13 09:00",
+   "last": "2026-12-17 14:00",
    "missingFields": []
   },
   "TTA": {
@@ -1810,10 +1819,10 @@
    "flags": [],
    "ok": true,
    "error": "",
-   "ms": 11920,
+   "ms": 6657,
    "records": 102,
-   "first": "2026-12-13 07:00",
-   "last": "2026-12-17 12:00",
+   "first": "2026-12-13 09:00",
+   "last": "2026-12-17 14:00",
    "missingFields": []
   },
   "TYA": {
@@ -1826,10 +1835,10 @@
    "flags": [],
    "ok": true,
    "error": "",
-   "ms": 9722,
+   "ms": 9182,
    "records": 102,
-   "first": "2026-12-13 07:00",
-   "last": "2026-12-17 12:00",
+   "first": "2026-12-13 09:00",
+   "last": "2026-12-17 14:00",
    "missingFields": []
   },
   "VGA": {
@@ -1842,10 +1851,10 @@
    "flags": [],
    "ok": true,
    "error": "",
-   "ms": 9678,
+   "ms": 9499,
    "records": 102,
-   "first": "2026-12-13 07:00",
-   "last": "2026-12-17 12:00",
+   "first": "2026-12-13 09:00",
+   "last": "2026-12-17 14:00",
    "missingFields": []
   },
   "W1": {
@@ -1858,12 +1867,11 @@
    "flags": [],
    "ok": true,
    "error": "",
-   "ms": 2067,
+   "ms": 2166,
    "records": 102,
-   "first": "2026-12-13 07:00",
-   "last": "2026-12-17 12:00",
-   "missingFields": [],
-   "attempts": 2
+   "first": "2026-12-13 09:00",
+   "last": "2026-12-17 14:00",
+   "missingFields": []
   },
   "W4": {
    "id": "W4",
@@ -1875,10 +1883,10 @@
    "flags": [],
    "ok": true,
    "error": "",
-   "ms": 2682,
+   "ms": 24705,
    "records": 102,
-   "first": "2026-12-13 07:00",
-   "last": "2026-12-17 12:00",
+   "first": "2026-12-13 09:00",
+   "last": "2026-12-17 14:00",
    "missingFields": []
   },
   "W5": {
@@ -1891,10 +1899,10 @@
    "flags": [],
    "ok": true,
    "error": "",
-   "ms": 2431,
+   "ms": 14762,
    "records": 102,
-   "first": "2026-12-13 07:00",
-   "last": "2026-12-17 12:00",
+   "first": "2026-12-13 09:00",
+   "last": "2026-12-17 14:00",
    "missingFields": []
   },
   "W6": {
@@ -1907,10 +1915,10 @@
    "flags": [],
    "ok": true,
    "error": "",
-   "ms": 9270,
+   "ms": 8841,
    "records": 102,
-   "first": "2026-12-13 07:00",
-   "last": "2026-12-17 12:00",
+   "first": "2026-12-13 09:00",
+   "last": "2026-12-17 14:00",
    "missingFields": []
   },
   "W7": {
@@ -1923,10 +1931,10 @@
    "flags": [],
    "ok": true,
    "error": "",
-   "ms": 3058,
+   "ms": 2535,
    "records": 102,
-   "first": "2026-12-13 07:00",
-   "last": "2026-12-17 12:00",
+   "first": "2026-12-13 09:00",
+   "last": "2026-12-17 14:00",
    "missingFields": []
   },
   "WAA": {
@@ -1972,10 +1980,10 @@
    "flags": [],
    "ok": true,
    "error": "",
-   "ms": 9243,
+   "ms": 9163,
    "records": 102,
-   "first": "2026-12-13 07:00",
-   "last": "2026-12-17 12:00",
+   "first": "2026-12-13 09:00",
+   "last": "2026-12-17 14:00",
    "missingFields": []
   },
   "WFA": {
@@ -2006,10 +2014,10 @@
    "flags": [],
    "ok": true,
    "error": "",
-   "ms": 9292,
+   "ms": 9146,
    "records": 102,
-   "first": "2026-12-13 07:00",
-   "last": "2026-12-17 12:00",
+   "first": "2026-12-13 09:00",
+   "last": "2026-12-17 14:00",
    "missingFields": []
   },
   "WRA": {
@@ -2022,10 +2030,10 @@
    "flags": [],
    "ok": true,
    "error": "",
-   "ms": 9044,
+   "ms": 11084,
    "records": 102,
-   "first": "2026-12-13 07:00",
-   "last": "2026-12-17 12:00",
+   "first": "2026-12-13 09:00",
+   "last": "2026-12-17 14:00",
    "missingFields": []
   },
   "PLA": {
