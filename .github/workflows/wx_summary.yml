@@ -1,0 +1,45 @@
+name: wx.html forecast summary
+
+# (2026-12-20, CN) Steps 1 + 2 of forecastverify.html's "Update & load", on a schedule, with no page open:
+#   1) wx.html asks airplot.net (fcstsummary.php) for the saved RDPS / ECMWF forecasts of this AM / PM
+#   2) it makes + uploads them only when they are older than the model runs now available
+# A headless Chrome on the GitHub runner opens https://airplot.net/wx.html?autorun=1&check=1 inside a frame (the same
+# way forecastverify's hidden frame does) and waits for wx.html's "fcstsummary" message. Nothing is committed to this repo.
+#
+# When it runs: fts_fetch.yml starts it on its schedule (04:47, 12:47, 18:47 UTC = 21:47, 05:47, 11:47 MST),
+# together with the cellular and Wget fetches - one cron line for everything. Or press "Run workflow":
+# https://github.com/ngsmetadvisor/station-hourly/actions/workflows/wx_summary.yml
+
+on:
+  workflow_dispatch:
+    inputs:
+      max_min:
+        description: "Minutes to wait for wx.html before giving up"
+        required: false
+        default: "12"
+
+concurrency:
+  group: wx-summary
+  cancel-in-progress: false     # a second run waits: two wx.html runs must not upload at the same time
+
+permissions:
+  contents: read
+
+jobs:
+  wx:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Browser driver (uses the runner's own Google Chrome; downloads Chromium only if it is missing)
+        run: |
+          set -euo pipefail
+          npm install --no-save --no-audit --no-fund playwright-core@1
+          if [ ! -x /opt/google/chrome/chrome ]; then npx playwright install --with-deps chromium; fi
+
+      - name: Run wx.html (check, make + upload when out of date)
+        env:
+          MAX_MIN: ${{ github.event.inputs.max_min || '12' }}
+          WX_URL: https://airplot.net/wx.html
+        run: node tools/wx_autorun.mjs

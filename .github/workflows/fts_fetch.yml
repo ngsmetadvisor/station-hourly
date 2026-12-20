@@ -10,7 +10,8 @@ name: FTS (Elements 360) fetch
 # Ftsfile.csv and keep it; stationvalidation.html then reads the kept copy.
 #
 # On the schedule only (never when the Fetch FTS button or FETCH ALL starts this workflow), it also starts the other two
-# fetches, so one schedule runs all three: cellular (station_hourly.yml) and Wget (wget_fetch.yml).
+# fetches, so one schedule runs all of them: cellular (station_hourly.yml), Wget (wget_fetch.yml) and (2026-12-20)
+# the wx.html model forecast summary (wx_summary.yml: check airplot.net, make + upload RDPS / ECMWF only when out of date).
 #   - BGAN stations are skipped in the cellular run. The list is built fresh each time from stationIP.csv: every row whose
 #     Telemetry column contains "Inmarsat" (this also catches "Inmarsat*NEW"; "Cellular*NEW" is not BGAN).
 #   - Optional repository variable CELLULAR_RECORDS (hourly records per logger, default 102 = 3 days like the page).
@@ -100,3 +101,11 @@ jobs:
           if [ "$(date -u +%u)" = "1" ] && [ "$(date -u +%H)" != "04" ]; then DAYS=4; else DAYS=2; fi
           echo "Wget days: $DAYS"
           gh workflow run wget_fetch.yml --ref main -f days="$DAYS"
+
+      # (2026-12-20, CN) steps 1 + 2 of forecastverify's Update & load, without the page open
+      - name: Start wx.html forecast summary (wx_summary.yml)
+        if: ${{ always() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh workflow run wx_summary.yml --ref main
