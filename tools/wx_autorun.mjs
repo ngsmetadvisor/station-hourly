@@ -34,7 +34,8 @@ const fail = t => { log('ERROR ' + t); summary(t); ghMsg('error', t); };
 // ── 1) the page: the live one, else the last good copy ──
 async function getSite() {
   const got = {}; let why = '';
-  for (const [f, ok] of Object.entries(FILES)) {
+  if (process.env.KEPT_COPY) why = 'not asked (test of the kept copy)';
+  else for (const [f, ok] of Object.entries(FILES)) {
     try {
       const r = await fetch(ORIGIN + '/' + f + '?_cb=' + Date.now(), { signal: AbortSignal.timeout(45e3), headers: { 'User-Agent': 'airplot-wx-summary (GitHub Actions; ngsmetadvisor/station-hourly)' } });
       const t = await r.text();
@@ -52,7 +53,7 @@ async function getSite() {
     log('Page: live copy from ' + ORIGIN + (changed.length ? ' (new: ' + changed.join(', ') + ')' : ' (same as the kept copy)'));
     return true;
   }
-  log('airplot.net did not give the live page - ' + why);
+  log('No live page from airplot.net: ' + why);
   const missing = Object.keys(FILES).filter(f => { const t = read(SITE + '/' + f); return !t || !FILES[f](t); });
   if (missing.length) { fail('airplot.net did not let this runner in (' + why + ') and there is no kept copy yet of ' + missing.join(', ') + '. The first run that is let in makes the copy.'); return false; }
   const at = read(SITE + '/copied_at.txt') || '', days = (Date.now() - Date.parse(at)) / 864e5;

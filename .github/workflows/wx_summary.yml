@@ -17,6 +17,11 @@ on:
         description: "Minutes to wait for wx.html before giving up"
         required: false
         default: "12"
+      kept_copy:
+        description: "Test: use the kept copy of the page, do not ask airplot.net"
+        required: false
+        type: boolean
+        default: false
 
 concurrency:
   group: wx-summary
@@ -62,6 +67,7 @@ jobs:
         id: wx
         env:
           MAX_MIN: ${{ github.event.inputs.max_min || '12' }}
+          KEPT_COPY: ${{ inputs.kept_copy && '1' || '' }}
         run: node tools/wx_autorun.mjs
 
       - name: Keep the new copy of the page
@@ -75,7 +81,9 @@ jobs:
         if: ${{ steps.wx.outputs.fcst_changed == 'true' }}
         run: |
           set -euo pipefail
-          TREE=$(GIT_INDEX_FILE="$RUNNER_TEMP/fcst.index" git --work-tree=fcst add -A . && GIT_INDEX_FILE="$RUNNER_TEMP/fcst.index" git write-tree)
+          export GIT_INDEX_FILE="$RUNNER_TEMP/fcst.index" GIT_DIR="$PWD/.git"
+          (cd fcst && GIT_WORK_TREE="$PWD" git add -A .)
+          TREE=$(git write-tree)
           export GIT_AUTHOR_NAME="github-actions[bot]" GIT_AUTHOR_EMAIL="github-actions[bot]@users.noreply.github.com"
           export GIT_COMMITTER_NAME="$GIT_AUTHOR_NAME" GIT_COMMITTER_EMAIL="$GIT_AUTHOR_EMAIL"
           C=$(git commit-tree "$TREE" -m "Forecast summaries $(date -u +'%Y-%m-%d %H%MZ')")
