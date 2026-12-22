@@ -1,13 +1,13 @@
 name: wx.html forecast summary
 
-# (2026-12-20, CN) Steps 1 + 2 of forecastverify.html's "Update & load", on a schedule, with no page open:
-#   1) wx.html asks airplot.net (fcstsummary.php) for the saved RDPS / ECMWF forecasts of this AM / PM
-#   2) it makes + uploads them only when they are older than the model runs now available
-# A headless Chrome on the GitHub runner opens https://airplot.net/wx.html?autorun=1&check=1 inside a frame (the same
-# way forecastverify's hidden frame does) and waits for wx.html's "fcstsummary" message. Nothing is committed to this repo.
+# (2026-12-22, CN) Makes the RDPS / ECMWF forecast summary of this AM / PM with wx.html, with no page open (steps 1 + 2 of
+# forecastverify.html's "Update & load"), and only when a newer model run is available.
+# It does not need airplot.net to let GitHub in (the web host's firewall often does not): tools/wx_autorun.mjs explains how.
+#   site/  the last good copy of wx.html, aviationwx.js, modules/tephi.js - in GitHub's build cache, not in the repo
+#   fcst/  the forecasts of the last 60 days - on the branch "fcst", ONE commit that is replaced each time, so the repo does not grow
+# fcstsummary.php on airplot.net collects new files from that branch when any page asks it for a forecast.
 #
-# When it runs: fts_fetch.yml starts it on its schedule (04:47, 12:47, 18:47 UTC = 21:47, 05:47, 11:47 MST),
-# together with the cellular and Wget fetches - one cron line for everything. Or press "Run workflow":
+# When it runs: fts_fetch.yml starts it on its schedule (04:47, 12:47, 18:47 UTC = 21:47, 05:47, 11:47 MST). Or "Run workflow":
 # https://github.com/ngsmetadvisor/station-hourly/actions/workflows/wx_summary.yml
 
 on:
@@ -20,10 +20,13 @@ on:
 
 concurrency:
   group: wx-summary
-  cancel-in-progress: false     # a second run waits: two wx.html runs must not upload at the same time
+  cancel-in-progress: false
 
 permissions:
-  contents: read
+  contents: write     # to replace the branch "fcst"
+
+env:
+  FCST_BRANCH: ${{ github.ref_name == 'main' && 'fcst' || 'fcst-test' }}     # a test from another branch never touches the real one
 
 jobs:
   wx:
@@ -32,14 +35,49 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Get the forecasts kept so far
+        run: |
+          set -euo pipefail
+          mkdir -p fcst
+          if git ls-remote --exit-code origin "refs/heads/$FCST_BRANCH" > /dev/null; then
+            git fetch -q --depth 1 origin "$FCST_BRANCH"
+            git archive FETCH_HEAD | tar -x -C fcst
+          fi
+          ls fcst | wc -l
+
+      - name: Get the last good copy of the page
+        uses: actions/cache/restore@v4
+        with:
+          path: site
+          key: wx-site-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: wx-site-
+
       - name: Browser driver (uses the runner's own Google Chrome; downloads Chromium only if it is missing)
         run: |
           set -euo pipefail
           npm install --no-save --no-audit --no-fund playwright-core@1
-          if [ ! -x /opt/google/chrome/chrome ]; then npx playwright install --with-deps chromium; fi
+          if [ ! -x /opt/google/chrome/chrome ]; then npx playwright-core install --with-deps chromium; fi
 
-      - name: Run wx.html (check, make + upload when out of date)
+      - name: Run wx.html (check, make when out of date)
+        id: wx
         env:
           MAX_MIN: ${{ github.event.inputs.max_min || '12' }}
-          WX_URL: https://airplot.net/wx.html
         run: node tools/wx_autorun.mjs
+
+      - name: Keep the new copy of the page
+        if: ${{ always() && steps.wx.outputs.site_changed == 'true' }}
+        uses: actions/cache/save@v4
+        with:
+          path: site
+          key: wx-site-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Put the forecasts on their branch (one commit, replaces the old one)
+        if: ${{ steps.wx.outputs.fcst_changed == 'true' }}
+        run: |
+          set -euo pipefail
+          TREE=$(GIT_INDEX_FILE="$RUNNER_TEMP/fcst.index" git --work-tree=fcst add -A . && GIT_INDEX_FILE="$RUNNER_TEMP/fcst.index" git write-tree)
+          export GIT_AUTHOR_NAME="github-actions[bot]" GIT_AUTHOR_EMAIL="github-actions[bot]@users.noreply.github.com"
+          export GIT_COMMITTER_NAME="$GIT_AUTHOR_NAME" GIT_COMMITTER_EMAIL="$GIT_AUTHOR_EMAIL"
+          C=$(git commit-tree "$TREE" -m "Forecast summaries $(date -u +'%Y-%m-%d %H%MZ')")
+          for i in 1 2 3; do git push -f origin "$C:refs/heads/$FCST_BRANCH" && exit 0; sleep 10; done
+          exit 1
