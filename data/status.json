@@ -1,6 +1,6 @@
 {
  "fetched_at": "2026-12-22T06:50:58+00:00",
- "retry_at": "2026-12-22T05:18:43+00:00",
+ "retry_at": "2026-12-22T06:52:27+00:00",
  "bgan_fetched_at": "2026-11-30T23:52:37+00:00",
  "records": 102,
  "tz": "MST",
@@ -515,7 +515,7 @@
    "bgan": false,
    "flags": [],
    "ok": false,
-   "error": "[Errno 111] Connection refused (after 2 tries)",
+   "error": "timed out (after 2 tries)",
    "ms": null,
    "records": 0,
    "first": "",
