@@ -1,6 +1,6 @@
 {
  "fetched_at": "2026-12-22T02:06:13+00:00",
- "retry_at": "2026-12-22T00:32:46+00:00",
+ "retry_at": "2026-12-22T02:07:27+00:00",
  "bgan_fetched_at": "2026-11-30T23:52:37+00:00",
  "records": 102,
  "tz": "MST",
@@ -631,15 +631,13 @@
    "url": "http://96.1.97.133:8000/command=TableDisplay&table=Hourly&records=102",
    "bgan": false,
    "flags": [],
-   "ok": false,
-   "error": "timed out (after 2 tries)",
-   "ms": null,
-   "records": 0,
-   "first": "",
-   "last": "",
-   "missingFields": [],
-   "attempts": 2,
-   "lastGood": "2026-12-21 17:00"
+   "ok": true,
+   "error": "",
+   "ms": 1164,
+   "records": 102,
+   "first": "2026-12-17 14:00",
+   "last": "2026-12-21 19:00",
+   "missingFields": []
   },
   "ECA": {
    "id": "ECA",
