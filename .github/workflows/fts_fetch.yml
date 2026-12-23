@@ -27,6 +27,11 @@ on:
         required: false
         type: boolean
         default: false
+      skip_wget:
+        description: "Do not start the Wget: the WX Product Launcher downloads the ACIS files itself"
+        required: false
+        type: boolean
+        default: false
   schedule:
     - cron: '47 4,12,18 * * *'  # 04:47, 12:47 and 18:47 UTC: finishes just before 05z, 13z and 19z (odd minute, off the busy :00/:30 marks). GitHub cron is always UTC; change this line to change the schedule
 
@@ -132,8 +137,10 @@ jobs:
           gh workflow run station_hourly.yml --ref main -f records="$RECORDS" -f bgan="$BGAN" \
             -f include_bgan=false -f only_bgan=false -f bgan_window=false
 
+      # (2026-12-23, CN) GitHub does the Wget only when no launcher does (the schedule). Started by the launcher, that page asks
+      # acis_fetch.php itself: the web host's firewall often refuses GitHub's machines.
       - name: Start Wget (ACIS) fetch (wget_fetch.yml)
-        if: ${{ always() }}
+        if: ${{ always() && inputs.skip_wget != true }}
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
