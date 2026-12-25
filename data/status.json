@@ -1,6 +1,6 @@
 {
  "fetched_at": "2026-12-25T15:16:48+00:00",
- "retry_at": "2026-12-25T13:43:42+00:00",
+ "retry_at": "2026-12-25T15:18:04+00:00",
  "bgan_fetched_at": "2026-11-30T23:52:37+00:00",
  "records": 102,
  "tz": "MST",
@@ -519,15 +519,13 @@
    "url": "http://96.1.98.181:8000/command=TableDisplay&table=Hourly&records=102",
    "bgan": false,
    "flags": [],
-   "ok": false,
-   "error": "[Errno 111] Connection refused (after 2 tries)",
-   "ms": null,
-   "records": 0,
-   "first": "",
-   "last": "",
-   "missingFields": [],
-   "attempts": 2,
-   "lastGood": "2026-12-25 03:00"
+   "ok": true,
+   "error": "",
+   "ms": 9099,
+   "records": 102,
+   "first": "2026-12-21 03:00",
+   "last": "2026-12-25 08:00",
+   "missingFields": []
   },
   "CYA": {
    "id": "CYA",
@@ -686,15 +684,13 @@
    "url": "http://68.182.38.56:8000/command=TableDisplay&table=Hourly&records=102",
    "bgan": false,
    "flags": [],
-   "ok": false,
-   "error": "timed out (after 2 tries)",
-   "ms": null,
-   "records": 0,
-   "first": "",
-   "last": "",
-   "missingFields": [],
-   "attempts": 2,
-   "lastGood": "2026-12-25 06:00"
+   "ok": true,
+   "error": "",
+   "ms": 8027,
+   "records": 102,
+   "first": "2026-12-21 03:00",
+   "last": "2026-12-25 08:00",
+   "missingFields": []
   },
   "F1": {
    "id": "F1",
