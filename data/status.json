@@ -1,6 +1,6 @@
 {
  "fetched_at": "2026-12-26T14:02:34+00:00",
- "retry_at": "2026-12-26T11:08:06+00:00",
+ "retry_at": "2026-12-26T14:03:56+00:00",
  "bgan_fetched_at": "2026-11-30T23:52:37+00:00",
  "records": 102,
  "tz": "MST",
@@ -521,15 +521,13 @@
    "url": "http://96.1.98.181:8000/command=TableDisplay&table=Hourly&records=102",
    "bgan": false,
    "flags": [],
-   "ok": false,
-   "error": "[Errno 111] Connection refused (after 2 tries)",
-   "ms": null,
-   "records": 0,
-   "first": "",
-   "last": "",
-   "missingFields": [],
-   "attempts": 2,
-   "lastGood": "2026-12-26 04:00"
+   "ok": true,
+   "error": "",
+   "ms": 28769,
+   "records": 102,
+   "first": "2026-12-22 02:00",
+   "last": "2026-12-26 07:00",
+   "missingFields": []
   },
   "CYA": {
    "id": "CYA",
