@@ -1,0 +1,185 @@
+{
+ "made": "2026-12-26T11:19:41.220Z",
+ "forecasts": [
+  {
+   "id": "2026-12-22_AM_ECMWF",
+   "issued": "2026-12-22",
+   "mode": "AM",
+   "model": "ECMWF",
+   "run": "2026-12-22T00:00:00.000Z",
+   "json": "384b396d73800dbb89cd4b55564ee3d7a6886819af8ca134fdb6bca3d9e17527",
+   "csv": "599a0456578e9364affc78869cbddb5f8c6f6a1c43ce3d92ec880bcd286d2ad5",
+   "made": "2026-12-22T12:11:10.242Z"
+  },
+  {
+   "id": "2026-12-22_AM_RDPS",
+   "issued": "2026-12-22",
+   "mode": "AM",
+   "model": "RDPS",
+   "run": "2026-12-21T18:00:00.000Z",
+   "json": "82191a8d9d7e868dec5e7826f815f8c5efb4b351212e9c99ca13468ecf65ba85",
+   "csv": "ca43887c46a189d459e2cc07aa4916b4bb005e8cd633690ad9be3c2b0c06cc43",
+   "made": "2026-12-22T08:12:46.649Z"
+  },
+  {
+   "id": "2026-12-22_PM_ECMWF",
+   "issued": "2026-12-22",
+   "mode": "PM",
+   "model": "ECMWF",
+   "run": "2026-12-22T00:00:00.000Z",
+   "json": "5b859a216a72b6bb03be083291a298a396df170003fabe9bdde6d2b04ade0ebf",
+   "csv": "20469ad23848ea44ad2b03098511756a5eb0ecdfb06a74a77da2af2bfd4fd713",
+   "made": "2026-12-22T19:41:53.655Z"
+  },
+  {
+   "id": "2026-12-22_PM_RDPS",
+   "issued": "2026-12-22",
+   "mode": "PM",
+   "model": "RDPS",
+   "run": "2026-12-22T06:00:00.000Z",
+   "json": "4e17daaf8c00218bd16bc77689ae025abd894050c31ea1e4b2ff50a42b184a55",
+   "csv": "887ac6a5fa079a655c89974ecb5cebda95558a6a5ac259b24c8190eea6514464",
+   "made": "2026-12-22T19:41:53.655Z"
+  },
+  {
+   "id": "2026-12-23_AM_ECMWF",
+   "issued": "2026-12-23",
+   "mode": "AM",
+   "model": "ECMWF",
+   "run": "2026-12-22T12:00:00.000Z",
+   "json": "6c15dca3e08e362d6586f2011038d1bd945710ecc7919fe3f8b6174d44a9205e",
+   "csv": "4f1277d29a207c570fde15474b5db3ab5d5dad7d7f8c9cda855217aa83e806c4",
+   "made": "2026-12-23T07:15:27.184Z"
+  },
+  {
+   "id": "2026-12-23_AM_RDPS",
+   "issued": "2026-12-23",
+   "mode": "AM",
+   "model": "RDPS",
+   "run": "2026-12-23T00:00:00.000Z",
+   "json": "07e22d2d327bdddf81712db27c91b1c16d2bc9dfbf94a764370e280dc8a9c448",
+   "csv": "88348b851193f43adaa9c9a895cd8b2394c15046a758d31dc382d1a79150e4b8",
+   "made": "2026-12-23T07:15:27.184Z"
+  },
+  {
+   "id": "2026-12-23_PM_ECMWF",
+   "issued": "2026-12-23",
+   "mode": "PM",
+   "model": "ECMWF",
+   "run": "2026-12-23T06:00:00.000Z",
+   "json": "2817cca29b56e78239db389110fac7f9c58cfac39f78d741d72048636b0a6c3c",
+   "csv": "7c2420d67dc41faf90cfd2e45d8654cdca7feab814ab739f704e0d9bcda3f9ea",
+   "made": "2026-12-23T19:22:20.627Z"
+  },
+  {
+   "id": "2026-12-23_PM_RDPS",
+   "issued": "2026-12-23",
+   "mode": "PM",
+   "model": "RDPS",
+   "run": "2026-12-23T12:00:00.000Z",
+   "json": "a8388ab6538474cd0bd212dbd10baa87f2f3827b710c22b53352ea3bcb9de3aa",
+   "csv": "a7b324425f6cda5c1ea08dda21b5331d3ee259feaf5148d6eed8c51de7273712",
+   "made": "2026-12-23T19:22:20.627Z"
+  },
+  {
+   "id": "2026-12-24_AM_ECMWF",
+   "issued": "2026-12-24",
+   "mode": "AM",
+   "model": "ECMWF",
+   "run": "2026-12-23T12:00:00.000Z",
+   "json": "f363287cfa683b92e4b1d0a498cf17073fcfac3d651b15a4e86315eac4cc8c77",
+   "csv": "4b1c1baec2e8c5c83d8d8c398c77bd5c320738b1007199d9a16771b21efaf434",
+   "made": "2026-12-24T08:09:34.122Z"
+  },
+  {
+   "id": "2026-12-24_AM_RDPS",
+   "issued": "2026-12-24",
+   "mode": "AM",
+   "model": "RDPS",
+   "run": "2026-12-23T12:00:00.000Z",
+   "json": "cdde3acc9803cedf5407bcc0d43d54fdbb53653f7348463363f97d0c9bdd8b4c",
+   "csv": "a49fd534df4461c8549d5ebd17241a5a407e795a90790916e358e22ddfaf682e",
+   "made": "2026-12-24T08:09:34.122Z"
+  },
+  {
+   "id": "2026-12-24_PM_ECMWF",
+   "issued": "2026-12-24",
+   "mode": "PM",
+   "model": "ECMWF",
+   "run": "2026-12-24T00:00:00.000Z",
+   "json": "7df570429e75e96fdaa7de1e539c254e0eb81665942bb85563db864514355f5a",
+   "csv": "975c36643324805e7c3c8d3316cefa45b915d1851fb1e7c38016dd508349a7ea",
+   "made": "2026-12-24T19:18:16.799Z"
+  },
+  {
+   "id": "2026-12-24_PM_RDPS",
+   "issued": "2026-12-24",
+   "mode": "PM",
+   "model": "RDPS",
+   "run": "2026-12-24T06:00:00.000Z",
+   "json": "8a1c29edf5c9b7eb5a79fc45756397428ff876fe2ae5515c0350588aee4b39ce",
+   "csv": "bc5f0b927d8d0b153b39cc9a6030d2237d5b56207503ecfd725e6f1be57b5d1d",
+   "made": "2026-12-24T19:18:16.799Z"
+  },
+  {
+   "id": "2026-12-25_AM_ECMWF",
+   "issued": "2026-12-25",
+   "mode": "AM",
+   "model": "ECMWF",
+   "run": "2026-12-24T18:00:00.000Z",
+   "json": "4110cee15f7ad2ddd9cbbb1e41644d623d0704fded32f898a38eade74eb80261",
+   "csv": "c0038c93b1686c8c3d9cc88385c017c7606efb77cbbd95a6f72cb23f285a13c0",
+   "made": "2026-12-25T07:23:45.219Z"
+  },
+  {
+   "id": "2026-12-25_AM_RDPS",
+   "issued": "2026-12-25",
+   "mode": "AM",
+   "model": "RDPS",
+   "run": "2026-12-25T00:00:00.000Z",
+   "json": "c5078496d5a374c45202ea2651a104db28df44542fefc05606e8e8a03b20f8cc",
+   "csv": "c380f247b94c4d8b79fd9aefd8c8e49fc979d9c1b9fc4cca19787495fa63e03d",
+   "made": "2026-12-25T07:23:45.219Z"
+  },
+  {
+   "id": "2026-12-25_PM_ECMWF",
+   "issued": "2026-12-25",
+   "mode": "PM",
+   "model": "ECMWF",
+   "run": "2026-12-25T00:00:00.000Z",
+   "json": "3c0317fa54c974c92ee9ca7073ebe43a3e6bcb29d707f9c1bd69417ba848cb57",
+   "csv": "2a59452d0828c70046c72d381dbbf10ad7fb6a8bdf133ec2b3be0f3b7474d98d",
+   "made": "2026-12-25T19:05:41.201Z"
+  },
+  {
+   "id": "2026-12-25_PM_RDPS",
+   "issued": "2026-12-25",
+   "mode": "PM",
+   "model": "RDPS",
+   "run": "2026-12-25T06:00:00.000Z",
+   "json": "a840adecf14383b72d77f98a71b219b8c651215e69624b35642fa16aba6bfd74",
+   "csv": "762f087750da693d114486209be10f7d3f8db760096fbde5fc141b08c18fae22",
+   "made": "2026-12-25T19:05:41.201Z"
+  },
+  {
+   "id": "2026-12-26_AM_ECMWF",
+   "issued": "2026-12-26",
+   "mode": "AM",
+   "model": "ECMWF",
+   "run": "2026-12-26T00:00:00.000Z",
+   "json": "274980ded441343a368121a611f8ac72f1a9eeea47bd24171f4f29839c77dcda",
+   "csv": "ad09365711916a473e8dd6a606847ebb02b229b0d5a267695764ee7a506db526",
+   "made": "2026-12-26T11:19:41.220Z"
+  },
+  {
+   "id": "2026-12-26_AM_RDPS",
+   "issued": "2026-12-26",
+   "mode": "AM",
+   "model": "RDPS",
+   "run": "2026-12-25T18:00:00.000Z",
+   "json": "e670794180bfe734508a3fc88631531383015cc92f40c21111b5f63ac0bd1b1e",
+   "csv": "d75bfadaaf3264dae0c23644542b7002af0ebb142bffdb9cbf6a516b10c81606",
+   "made": "2026-12-26T11:19:41.220Z"
+  }
+ ]
+}
