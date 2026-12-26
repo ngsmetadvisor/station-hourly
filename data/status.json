@@ -1,6 +1,6 @@
 {
  "fetched_at": "2026-12-26T17:11:52+00:00",
- "retry_at": "2026-12-26T15:38:40+00:00",
+ "retry_at": "2026-12-26T17:13:11+00:00",
  "bgan_fetched_at": "2026-11-30T23:52:37+00:00",
  "records": 102,
  "tz": "MST",
@@ -1731,15 +1731,14 @@
    "url": "http://96.1.97.142:8000/command=TableDisplay&table=Hourly&records=102",
    "bgan": false,
    "flags": [],
-   "ok": false,
-   "error": "timed out (after 2 tries)",
-   "ms": null,
-   "records": 0,
-   "first": "",
-   "last": "",
+   "ok": true,
+   "error": "",
+   "ms": 7581,
+   "records": 102,
+   "first": "2026-12-22 05:00",
+   "last": "2026-12-26 10:00",
    "missingFields": [],
-   "attempts": 2,
-   "lastGood": "2026-12-26 08:00"
+   "attempts": 2
   },
   "SWA": {
    "id": "SWA",
