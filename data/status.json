@@ -1,6 +1,6 @@
 {
  "fetched_at": "2026-12-26T15:37:26+00:00",
- "retry_at": "2026-12-26T14:03:56+00:00",
+ "retry_at": "2026-12-26T15:38:40+00:00",
  "bgan_fetched_at": "2026-11-30T23:52:37+00:00",
  "records": 102,
  "tz": "MST",
@@ -1170,15 +1170,13 @@
    "url": "http://96.1.107.126:8000/command=TableDisplay&table=Hourly&records=102",
    "bgan": false,
    "flags": [],
-   "ok": false,
-   "error": "timed out (after 2 tries)",
-   "ms": null,
-   "records": 0,
-   "first": "",
-   "last": "",
-   "missingFields": [],
-   "attempts": 2,
-   "lastGood": "2026-12-26 07:00"
+   "ok": true,
+   "error": "",
+   "ms": 2454,
+   "records": 102,
+   "first": "2026-12-22 03:00",
+   "last": "2026-12-26 08:00",
+   "missingFields": []
   },
   "MPA": {
    "id": "MPA",
