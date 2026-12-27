@@ -1,6 +1,6 @@
 {
  "fetched_at": "2026-12-27T17:36:54+00:00",
- "retry_at": "2026-12-27T16:04:05+00:00",
+ "retry_at": "2026-12-27T17:38:33+00:00",
  "bgan_fetched_at": "2026-11-30T23:52:37+00:00",
  "records": 102,
  "tz": "MST",
@@ -1400,15 +1400,13 @@
    "url": "http://173.182.114.221:8000/command=TableDisplay&table=Hourly&records=102",
    "bgan": false,
    "flags": [],
-   "ok": false,
-   "error": "timed out (after 2 tries)",
-   "ms": null,
-   "records": 0,
-   "first": "",
-   "last": "",
-   "missingFields": [],
-   "attempts": 2,
-   "lastGood": "2026-12-27 09:00"
+   "ok": true,
+   "error": "",
+   "ms": 1325,
+   "records": 102,
+   "first": "2026-12-23 05:00",
+   "last": "2026-12-27 10:00",
+   "missingFields": []
   },
   "R2": {
    "id": "R2",
@@ -1887,15 +1885,14 @@
    "url": "http://173.182.114.218:8000/command=TableDisplay&table=Hourly&records=102",
    "bgan": false,
    "flags": [],
-   "ok": false,
-   "error": "timed out (after 2 tries)",
-   "ms": null,
-   "records": 0,
-   "first": "",
-   "last": "",
+   "ok": true,
+   "error": "",
+   "ms": 1304,
+   "records": 102,
+   "first": "2026-12-23 05:00",
+   "last": "2026-12-27 10:00",
    "missingFields": [],
-   "attempts": 2,
-   "lastGood": "2026-12-27 09:00"
+   "attempts": 2
   },
   "W5": {
    "id": "W5",
